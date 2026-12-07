@@ -9,8 +9,15 @@
  *    no custom fields are auto-created (requires owner approval).
  *  - CREATE IS IDENTIFIER-ONLY (owner rule, 2026-11-29): the "create" payload
  *    carries only whmcs_service_id, whmcs_client_id and the display name.
- *    Quota / interface / VLAN / IP range / NfSen source / hardware are NOT
- *    sent at create time; the admin enters them later in the AutoDS panel.
+ *    No quota and no per-service details are sent at create time; the
+ *    admin enters them later in the addon Services tab (or maps them from
+ *    WHMCS custom fields in the field-mapping settings).
+ *  - Restructure 1.1.4 (G4): the product's ConfigOptions contain ONLY the
+ *    default monthly quota. The dead provisioning keys (physical
+ *    interface, VLAN, IP range, NfSen source) and the whole hardware
+ *    block (server model, CPU, RAM, disk, iLO) were removed — the backend
+ *    never read them. The per-service fields live in the service record,
+ *    not in the product options.
  */
 class AutodsMapper
 {
@@ -86,18 +93,14 @@ class AutodsMapper
                 "whmcs_status" => self::status($params["domainstatus"] ?? null),
             ],
             "provisioning" => [
-                "monthly_quota_gb" => (int)($cfg["Monthly Quota (GB)"] ?? $params["configoption1"] ?? 0),
-                "physical_interface" => (string)($cfg["Physical Interface"] ?? ""),
-                "vlan_id" => (int)($cfg["VLAN ID"] ?? 0),
-                "ip_range" => (string)($cfg["IP Range"] ?? ""),
-                "nfsen_source" => (string)($cfg["NfSen Source"] ?? ""),
-            ],
-            "hardware" => [
-                "server_model" => (string)($cfg["Server Model"] ?? ""),
-                "cpu_cores" => (int)($cfg["CPU Cores"] ?? 0),
-                "ram_gb" => (int)($cfg["RAM (GB)"] ?? 0),
-                "disk_gb" => (int)($cfg["Disk (GB)"] ?? 0),
-                "ilo_ip" => (string)($cfg["iLO IP"] ?? ""),
+                // Restructure 1.1.4 (G4): ONLY the monthly quota survives
+                // here — it is the package-change value (ChangePackage)
+                // and the "Sync now" value. The other provisioning keys
+                // (physical interface, VLAN, IP range, NfSen source) and
+                // the hardware block were removed: the backend never read
+                // them, and the per-service fields now live in the service
+                // record (addon Services tab / field mapping).
+                "monthly_quota_gb" => (int)($cfg["سهمیه ماهانه ترافیک (GB)"] ?? $cfg["Monthly Quota (GB)"] ?? $params["configoption1"] ?? 0),
             ],
             "customer_group" => (string)($c["clientgroup"] ?? ($c["groupid"] ?? "")),
         ];
@@ -128,12 +131,12 @@ class AutodsMapper
                 // IDENTIFIER-ONLY CREATION (owner rule, 2026-11-29): creation is
                 // NOT automatic provisioning. At create time WHMCS sends ONLY
                 // the service/client identity and the display name so AutoDS
-                // can create the identifier (public id). Quota, interface,
-                // VLAN, IP range, NfSen source, hardware and group are NOT
-                // sent here — the admin fills those in later in the AutoDS
-                // panel. The WHMCS product ConfigOptions for those values
-                // remain product metadata only; they are NOT applied at
-                // create time. See README.md ("Identifier-only creation").
+                // can create the identifier (public id). No quota and no
+                // per-service details are sent here — the admin fills those
+                // in later in the addon Services tab (or via field mapping).
+                // The product's ConfigOptions contain only the default
+                // monthly quota; it arrives via ChangePackage / "Sync now".
+                // See README.md ("Identifier-only creation").
                 $payload = [
                     "whmcs_service_id" => $payload["whmcs_service_id"],
                     "whmcs_client_id" => $payload["whmcs_client_id"],

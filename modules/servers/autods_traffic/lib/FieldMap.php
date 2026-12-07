@@ -22,7 +22,15 @@ class AutodsFieldMap
 {
     public const SETTING_KEY = "field_mapping";
 
-    /** attribute (mod_autods_service_records column) => Persian label. */
+    /** attribute (mod_autods_service_records column) => Persian label.
+     * Restructure 1.1.4 (G3/G4): VLAN ID and NfSen Source were removed —
+     * they have no column and no meaning in the panel (the backend
+     * identifies NfSen sources by UUID, and VLAN is not a service
+     * attribute). The 10 attributes below are exactly the per-service
+     * fields the user listed: Shape (2) + IP Address + Interface +
+     * Interface Mode + iLO IP + Server Model + Server Ram + Server Hard
+     * + Server CPU.
+     */
     public const ATTRS = [
         "shaped_bandwidth_mbps" => "Shape — پهنای‌باند (Mbps)",
         "shape_type"            => "Shape — نوع (input / output)",
@@ -34,17 +42,15 @@ class AutodsFieldMap
         "server_ram_gb"         => "Server RAM (GB)",
         "server_disk_gb"        => "Server Disk / Storage (GB)",
         "server_cpu"            => "Server CPU (تعداد هسته)",
-        "vlan_id"               => "VLAN ID",
-        "nfsen_source"          => "NfSen Source (منبع NetFlow مصرف)",
     ];
 
     /** WHMCS service properties offered as sources (read-only from $params). */
     public const SERVICE_FIELDS = [
-        "domain"      => "دامنه/نام سرویس (Service domain)",
-        "dedicatedip" => "IP اختصاصی سرویس (Dedicated IP)",
-        "dedicatedip2" => "IP دوم سرویس (Dedicated IP 2)",
-        "ipaddress"   => "IP سرویس (IP address)",
-        "subscriptionid" => "شناسه اشتراک (Subscription ID)",
+        "domain"      => "دامنه/نام سرویس",
+        "dedicatedip" => "IP اختصاصی سرویس",
+        "dedicatedip2" => "IP دوم سرویس",
+        "ipaddress"   => "IP سرویس",
+        "subscriptionid" => "شناسه اشتراک",
     ];
 
     public static function get(): array
@@ -85,7 +91,10 @@ class AutodsFieldMap
         if ($src === "" || $src === "manual") {
             return true;
         }
-        if (preg_match("/^configoption:(1[0-9]?|[2-9])$/", $src)) {
+        // Restructure 1.1.4 (G4): the product has ONLY configoption1
+        // (Monthly Quota). A saved mapping to configoption 2–11 is
+        // invalid now and falls back to "manual" (get() above).
+        if ($src === "configoption:1") {
             return true;
         }
         if (strpos($src, "customfield:") === 0 && strlen($src) > 12) {
@@ -114,21 +123,15 @@ class AutodsFieldMap
         return $out;
     }
 
-    /** The module's own ConfigOptions FriendlyNames, in configoptionN order. */
+    /** The module's own ConfigOptions FriendlyNames, in configoptionN order.
+     * Restructure 1.1.4 (G4): the product has ONLY Monthly Quota — the
+     * 10 other options were removed. configoption:1 is the only valid
+     * product-option source for a field mapping.
+     */
     public static function configOptions(): array
     {
         return [
             1 => "سهمیه ماهانه (GB)",
-            2 => "اینترفیس فیزیکی",
-            3 => "VLAN ID",
-            4 => "بازهٔ IP",
-            5 => "منبع NfSen",
-            6 => "مدل سرور",
-            7 => "هستهٔ CPU",
-            8 => "RAM (GB)",
-            9 => "دیسک (GB)",
-            10 => "IP iLO",
-            11 => "Panel URL",
         ];
     }
 

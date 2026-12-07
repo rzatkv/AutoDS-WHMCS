@@ -54,16 +54,14 @@ class AutodsSso
 
     /**
      * Resolve the AutoDS panel base URL for a server module $params array.
-     * The explicit "Panel URL" product config option wins; otherwise the URL
-     * is derived from the API server record (scheme + hostname + non-default
-     * port). Returns null when neither yields a host.
+     * Restructure 1.1.4 (G4): the "Panel URL" product option was removed,
+     * so the URL is always derived from the API server record (scheme +
+     * hostname + non-default port). The addon's own Panel URL field
+     * (addon config) still overrides this for the admin panel page.
+     * Returns null when no host can be derived.
      */
     public static function resolvePanelUrl(array $params): ?string
     {
-        $configured = trim((string)($params["configoptions"]["Panel URL"] ?? $params["configoption11"] ?? ""));
-        if ($configured !== "") {
-            return rtrim($configured, "/");
-        }
         $host = trim((string)($params["serverhostname"] ?? ""));
         if ($host === "") {
             return null;

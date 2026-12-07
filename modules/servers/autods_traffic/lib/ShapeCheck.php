@@ -68,7 +68,7 @@ class AutodsShape
             return [
                 "status" => "invalid", "configured" => false, "applied" => false,
                 "mock" => false,
-                "message" => "Shape value must be a positive number and type must be input or output.",
+                "message" => "مقدار Shape باید عددی مثبت باشد و نوع آن ورودی یا خروجی باشد.",
             ];
         }
 
@@ -101,7 +101,7 @@ class AutodsShape
                     return [
                         "status" => "unavailable", "configured" => false, "applied" => false,
                         "mock" => false,
-                        "message" => "Shape check is not available on the AutoDS server: no real device check is configured. The limit was NOT applied on the device.",
+                        "message" => "بررسی Shape در سرور AutoDS در دسترس نیست: بررسی واقعی دستگاه پیکربندی نشده است. محدودیت روی دستگاه اعمال نشد.",
                     ];
                 }
                 // Reference §5: ONLY a transport failure may fall back to
@@ -132,7 +132,7 @@ class AutodsShape
             return [
                 "status" => "already_configured", "configured" => true, "applied" => false,
                 "mock" => $usedMock,
-                "message" => "This Shape limit is already configured on the device.",
+                "message" => "این محدودیت Shape از قبل روی دستگاه تنظیم شده است.",
             ];
         }
 
@@ -159,7 +159,7 @@ class AutodsShape
                     return [
                         "status" => "unavailable", "configured" => false, "applied" => false,
                         "mock" => false,
-                        "message" => "Shape check is not available on the AutoDS server: no real device check is configured. The limit was NOT applied on the device.",
+                        "message" => "بررسی Shape در سرور AutoDS در دسترس نیست: بررسی واقعی دستگاه پیکربندی نشده است. محدودیت روی دستگاه اعمال نشد.",
                     ];
                 }
                 AutodsModuleLog::log("errors",
@@ -169,7 +169,7 @@ class AutodsShape
                 return [
                     "status" => "failed", "configured" => false, "applied" => false,
                     "mock" => false,
-                    "message" => "Applying the Shape limit failed: " . Redact::text($e->getMessage()),
+                    "message" => "اعمال محدودیت Shape ناموفق بود: " . Redact::text($e->getMessage()),
                 ];
             }
         }
@@ -182,7 +182,7 @@ class AutodsShape
             return [
                 "status" => "applied_mock", "configured" => false, "applied" => true,
                 "mock" => true,
-                "message" => "Shape-check endpoint not reachable in this environment — mock check ran and the apply was recorded as mock (no real device touched).",
+                "message" => "در این محیط به نقطهٔ بررسی Shape دسترسی نیست — بررسی آزمایشی انجام شد و اعمال به‌صورت آزمایشی ثبت شد (به هیچ دستگاه واقعی دست زده نشد).",
             ];
         }
 
@@ -193,7 +193,7 @@ class AutodsShape
         return [
             "status" => "applied", "configured" => false, "applied" => true,
             "mock" => false,
-            "message" => "Shape limit applied on the device.",
+            "message" => "محدودیت Shape روی دستگاه اعمال شد.",
         ];
     }
 }

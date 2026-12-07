@@ -58,7 +58,7 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>ورودی — AutoDS → WHMCS (پوش مصرف، هر <?= (int)$syncInterval ?> min)</strong></div>
+        <div class="panel-heading"><strong>ورودی — AutoDS → WHMCS (پوش مصرف، هر <?= (int)$syncInterval ?> دقیقه)</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=webhooks">
                 <input type="hidden" name="autods_save_webhooks_incoming" value="1">
@@ -72,9 +72,9 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
                     <code>service_public_id</code> / <code>whmcs_service_id</code>, <code>whmcs_client_id</code>,
                     <code>bytes_total</code> برای پنجرهٔ مصرف، <code>window_start</code>/<code>window_end</code>).<br>
                     امضا: <code>HMAC-SHA256(secret, "POST|&lt;path&gt;|&lt;timestamp&gt;|&lt;nonce&gt;|&lt;sha256(body)&gt;")</code>
-                    in headers <code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code>;
-                    timestamp ‎±۳۰۰ ثانیه، نانس تکراری رد می‌شود. رمز، module API secret from the module settings.
-                    Signature failures are rejected (fail closed) and logged under category “webhook”.
+                    در هدرهای <code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code>؛
+                    timestamp ‎±۳۰۰ ثانیه، نانس تکراری رد می‌شود. رمز، همان رمز API ماژول از تنظیمات ماژول است.
+                    امضاهای نامعتبر رد می‌شوند (fail closed) و با دستهٔ «webhook» لاگ می‌شوند.
                 </p>
                 <label><input type="checkbox" name="inbound_enabled" value="1" <?= $inboundEnabled ? "checked" : "" ?>> پذیرش پوش‌های مصرف ورودی</label><br>
                 <label style="margin-top: 8px;">فاصلهٔ پوش مصرف (دقیقه، ۱ تا ۶۰، پیش‌فرض ۵)
@@ -99,47 +99,47 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
                 </div>
                 <div>
                     <label>رمز امضا (بازنویسی)</label>
-                    <input type="password" name="outbound_secret" class="form-control" style="max-width: 720px;" placeholder="<?= $secretOverrideSet ? "override is set — leave empty to keep it" : "leave empty to use the module API secret" ?>" value="">
-                    <p class="text-muted">خالی = نگه داشتن مقدار فعلی (<?= $secretOverrideSet ? "an override is set" : "the module API secret from module settings" ?>). فقط وقتی AutoDS رمز وب‌هوک دیگری می‌خواهد تنظیمش کنید.</p>
+                    <input type="password" name="outbound_secret" class="form-control" style="max-width: 720px;" placeholder="<?= $secretOverrideSet ? "بازنویسی تنظیم شده است — برای نگه داشتن، خالی بگذارید" : "خالی بگذارید تا از رمز API ماژول استفاده شود" ?>" value="">
+                    <p class="text-muted">خالی = نگه داشتن مقدار فعلی (<?= $secretOverrideSet ? "بازنویسی تنظیم شده است" : "رمز API ماژول از تنظیمات ماژول" ?>). فقط وقتی AutoDS رمز وب‌هوک دیگری می‌خواهد تنظیمش کنید.</p>
                     <?php if ($secretOverrideSet): ?><label><input type="checkbox" name="clear_secret_override" value="1"> حذف بازنویسی (بازگشت به رمز API ماژول)</label><?php endif; ?>
                 </div>
                 <label>رویدادهای ارسالی</label>
                 <div>
                     <?php foreach (AutodsModuleSettings::OUTBOUND_EVENTS as $ev): ?>
                     <label style="margin-inline-end: 16px;"><input type="checkbox" name="event_<?= $ev ?>" value="1" <?= AutodsModuleSettings::isOutboundEventEnabled($ev) ? "checked" : "" ?>>
-                        <?= htmlspecialchars(AutodsModuleSettings::OUTBOUND_EVENT_LABELS[$ev]["fa"]) ?> / <?= htmlspecialchars(AutodsModuleSettings::OUTBOUND_EVENT_LABELS[$ev]["en"]) ?> (<code><?= $ev ?></code>)</label><br>
+                        <?= htmlspecialchars(AutodsModuleSettings::OUTBOUND_EVENT_LABELS[$ev]["fa"]) ?> (<code><?= $ev ?></code>)</label><br>
                     <?php endforeach; ?>
                 </div>
-                <p class="text-muted">امضا: same scheme as the WHMCS API (<code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code> over <code>POST|path|timestamp|nonce|sha256(body)</code>)، حداکثر ۳ تلاش با فاصلهٔ تدریجی. هر ارسال با دستهٔ «webhook» لاگ می‌شود.</p>
+                <p class="text-muted">امضا: همان طرح API ماژول WHMCS (<code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code> over <code>POST|path|timestamp|nonce|sha256(body)</code>)، حداکثر ۳ تلاش با فاصلهٔ تدریجی. هر ارسال با دستهٔ «webhook» لاگ می‌شود.</p>
                 <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات خروجی</button>
             </form>
             <form method="post" action="addonmodules.php?module=autods_addon&action=webhooks" style="margin-top: 10px;">
                 <input type="hidden" name="autods_test_webhook" value="1">
-                <button type="submit" class="btn btn-default btn-sm" <?= $outboundEnabled ? "" : "disabled" ?>>Test send (webhook.test)</button>
-                <?php if (!$outboundEnabled): ?><span class="text-muted">Enable outgoing pushes first.</span><?php endif; ?>
+                <button type="submit" class="btn btn-default btn-sm" <?= $outboundEnabled ? "" : "disabled" ?>>ارسال آزمایشی (webhook.test)</button>
+                <?php if (!$outboundEnabled): ?><span class="text-muted">اول پوش‌های خروجی را فعال کنید.</span><?php endif; ?>
             </form>
         </div>
     </div>
 
     <h4>لاگ تحویل — هر دو جهت</h4>
     <div class="btn-group" style="margin-bottom: 10px;">
-        <a href="addonmodules.php?module=autods_addon&action=webhooks" class="btn btn-sm <?= $dirFilter === "" ? "btn-primary" : "btn-default" ?>">Both</a>
-        <a href="addonmodules.php?module=autods_addon&action=webhooks&dir=inbound" class="btn btn-sm <?= $dirFilter === "inbound" ? "btn-primary" : "btn-default" ?>">Incoming (AutoDS → WHMCS)</a>
-        <a href="addonmodules.php?module=autods_addon&action=webhooks&dir=outbound" class="btn btn-sm <?= $dirFilter === "outbound" ? "btn-primary" : "btn-default" ?>">Outgoing (WHMCS → AutoDS)</a>
+        <a href="addonmodules.php?module=autods_addon&action=webhooks" class="btn btn-sm <?= $dirFilter === "" ? "btn-primary" : "btn-default" ?>">هر دو</a>
+        <a href="addonmodules.php?module=autods_addon&action=webhooks&dir=inbound" class="btn btn-sm <?= $dirFilter === "inbound" ? "btn-primary" : "btn-default" ?>">ورودی (AutoDS → WHMCS)</a>
+        <a href="addonmodules.php?module=autods_addon&action=webhooks&dir=outbound" class="btn btn-sm <?= $dirFilter === "outbound" ? "btn-primary" : "btn-default" ?>">خروجی (WHMCS → AutoDS)</a>
     </div>
     <?php if ($deliveries === []): ?>
-        <p class="text-muted">No webhook deliveries yet.</p>
+        <p class="text-muted">هنوز تحویل وب‌هوکی نیست.</p>
     <?php else: ?>
     <table class="table table-striped">
-        <thead><tr><th>Time</th><th>Direction</th><th>Event</th><th>Target / source</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
+        <thead><tr><th>زمان</th><th>جهت</th><th>رویداد</th><th>مقصد / منبع</th><th>وضعیت</th><th>تلاش‌ها</th><th>جزئیات</th></tr></thead>
         <tbody>
         <?php foreach ($deliveries as $d): ?>
             <tr>
                 <td><?= htmlspecialchars($d->created_at) ?></td>
-                <td><?= $d->direction === "inbound" ? "Incoming (AutoDS → WHMCS)" : "Outgoing (WHMCS → AutoDS)" ?></td>
+                <td><?= $d->direction === "inbound" ? "ورودی (AutoDS → WHMCS)" : "خروجی (WHMCS → AutoDS)" ?></td>
                 <td><code><?= htmlspecialchars($d->event) ?></code></td>
                 <td style="word-break: break-all;"><?= htmlspecialchars($d->target) ?></td>
-                <td><span class="label label-<?= $d->status === "success" ? "success" : "danger" ?>"><?= htmlspecialchars($d->status) ?></span></td>
+                <td><span class="label label-<?= $d->status === "success" ? "success" : "danger" ?>"><?= $d->status === "success" ? "موفق" : "ناموفق" ?></span></td>
                 <td><?= (int)$d->attempts ?></td>
                 <td><?= htmlspecialchars($d->detail ?? "") ?></td>
             </tr>

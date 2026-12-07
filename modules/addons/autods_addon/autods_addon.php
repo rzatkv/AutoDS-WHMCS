@@ -12,8 +12,9 @@
  *    (input|output) / IP range / interface type — saving a Shape value
  *    runs the device check and applies the limit when missing.
  *  - Packages page: admin-defined traffic packages, the 10% VAT toggle,
- *    and the admin-selectable currency (تومان | ریال — no default; the
- *    page forces a choice before packages can be used).
+ *    and package expiry (per service period, or no expiry). Prices follow
+ *    the WHMCS system currency (restructure 1.1.4) — there is no
+ *    module-side currency picker anymore.
  *  - Logs page: ALL module logs, categorized (purchases, usage, shape,
  *    wallet, actions, errors, webhook), each category filterable, in the
  *    AutoDS panel's design language (glass cards, gradient header, status pills).
@@ -25,6 +26,13 @@
  *    API key id) in mod_autods_settings — the module cannot call the
  *    AutoDS API until all three are set here; the secret is never
  *    displayed back (password field, empty keeps the stored value).
+ *
+ * Restructure 1.1.4 (2026-12-07): product ConfigOptions contain ONLY the
+ * default monthly quota (WHMCS product group is authoritative, panel
+ * service group stays in sync with it); per-service fields live in the
+ * Services tab / field mapping; tabs lazy-load (only the active tab is
+ * rendered); the UI is fully Persian; the theme is applied before first
+ * paint (no flash on theme change).
  */
 
 if (!defined("WHMCS")) {
@@ -36,7 +44,7 @@ function autods_addon_config()
     return [
         "name" => "AutoDS Traffic Addon",
         "description" => "AutoDS operational panel: queue viewer, service records, traffic packages, categorized logs, help and about",
-        "version" => "1.1.0",
+        "version" => "1.1.4",
         "author" => "Data Pardaz Farhang Ilia",
         "language" => "english",
         "fields" => [
@@ -55,18 +63,10 @@ function autods_addon_config()
                 "Default" => "",
                 "Description" => "AutoDS panel base URL, e.g. https://panel.example.com — must match Settings → Site in the AutoDS panel. Leave empty to derive it from the AutoDS API base URL in module settings.",
             ],
-            // Reza's request (2026-12-07): the sync time must be selectable
-            // directly on the addon's config page in WHMCS. This dropdown is
-            // stored by WHMCS in tbladdonmodules (standard addon storage) and
-            // AutodsModuleSettings::getSyncIntervalMinutes() prefers it over
-            // the mod_autods_settings value, so this page is the single UI.
-            "sync_interval" => [
-                "FriendlyName" => "زمان همگام‌سازی مصرف (دقیقه)",
-                "Type" => "dropdown",
-                "Options" => "1,2,5,10,15,30,60",
-                "Default" => "5",
-                "Description" => "فاصلهٔ پوش مصرف از AutoDS به WHMCS — این مقدار را باید با تنظیم همگام‌سازی در پنل AutoDS یکی کنید (پیش‌فرض: ۵ دقیقه).",
-            ],
+            // Restructure 1.1.4 (G8): the sync-interval dropdown was
+            // removed — it was a second source of truth for the same
+            // value. The webhooks-page input (mod_autods_settings) is
+            // now the single source of truth.
         ],
     ];
 }
@@ -94,7 +94,16 @@ function autods_addon_activate()
     AutodsModuleSettings::ensureTable();
     AutodsPackages::ensureTable();
     AutodsTrafficRecords::ensureTable();
-    return ["status" => "success", "description" => "AutoDS addon activated"];
+    // Restructure 1.1.4 (G9): the hook loader must also run at activation
+    // (not only on page open) so the hooks work from the first activation.
+    // A hook-write failure must never fail activation itself — it is
+    // reported in the description instead.
+    $hookOk = autods_addon_ensure_hook_loader();
+    $description = "AutoDS addon activated";
+    if (!$hookOk) {
+        $description .= " — warning: the hook loader file includes/hooks/autods_traffic_hooks.php could not be written; hooks will not run until the file is writable (the addon retries on every page open).";
+    }
+    return ["status" => "success", "description" => $description];
 }
 
 function autods_addon_deactivate()
@@ -107,9 +116,12 @@ function autods_addon_deactivate()
  * Write (or repair) includes/hooks/autods_traffic_hooks.php so the module's
  * hooks.php is loaded by WHMCS. Idempotent: writes only when the file is
  * missing or its content differs from the expected shim (e.g. after a
- * manual deletion). Never touches WHMCS database tables.
+ * manual deletion). Never touches WHMCS database tables. Returns true when
+ * the loader file exists with the expected content afterwards, false when
+ * it could not be written (activation/page-open report the failure
+ * instead of failing silently — restructure 1.1.4, G9).
  */
-function autods_addon_ensure_hook_loader(): void
+function autods_addon_ensure_hook_loader(): bool
 {
     $whmcsRoot = defined("ROOTDIR") ? ROOTDIR : dirname(__DIR__, 3);
     $dir = $whmcsRoot . "/includes/hooks";
@@ -133,104 +145,41 @@ if (is_file(\$autodsHooksFile)) {
 }
 ";
     if (!is_dir($dir)) {
-        @mkdir($dir, 0755, true);
+        if (!mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return false;
+        }
     }
-    if (!is_file($target) || sha1_file($target) !== sha1($shim)) {
-        @file_put_contents($target, $shim);
+    if (is_file($target) && sha1_file($target) === sha1($shim)) {
+        return true;
     }
+    $written = file_put_contents($target, $shim);
+    if ($written === false) {
+        return false;
+    }
+    return is_file($target) && sha1_file($target) === sha1($shim);
 }
 
 
 /**
  * Build an API client from module-owned settings (autods_api_base_url /
- * autods_api_secret / autods_api_key_id) — same pattern as the DailyCronJob
- * hook (working agreement rule 5). Returns null when not configured —
+ * autods_api_secret / autods_api_key_id) — the construction lives in
+ * AutodsPanelLists::addonClient() (same pattern as the DailyCronJob
+ * hook, working agreement rule 5). Returns null when not configured —
  * callers then run in mock/local mode and say so in the log.
  */
 function autods_addon_client(): ?AutodsClient
 {
-    try {
-        $baseUrl = trim((string)(AutodsModuleSettings::get("autods_api_base_url", "") ?? ""));
-        $secret = (string)(AutodsModuleSettings::get("autods_api_secret", "") ?? "");
-        $keyId = AutodsModuleSettings::getApiKeyId();
-        if ($baseUrl === "" || $secret === "" || $keyId === "") {
-            return null;
-        }
-        $parts = parse_url($baseUrl);
-        if (!is_array($parts) || empty($parts["host"])) {
-            return null;
-        }
-        $scheme = strtolower((string)($parts["scheme"] ?? "https"));
-        if ($scheme !== "http" && $scheme !== "https") {
-            $scheme = "https";
-        }
-        $port = (int)($parts["port"] ?? ($scheme === "https" ? 443 : 80));
-        $pathPrefix = trim((string)($parts["path"] ?? ""), "/");
-        return new AutodsClient(
-            $scheme,
-            (string)$parts["host"],
-            $port,
-            "",
-            $secret,
-            $pathPrefix,
-            $keyId
-        );
-    } catch (\Throwable $ignored) {
-        return null;
+    if (!class_exists("AutodsPanelLists")) {
+        require_once __DIR__ . "/../../servers/autods_traffic/lib/PanelLists.php";
     }
+    return AutodsPanelLists::addonClient();
 }
 
-/**
- * Resolve a posted service-group id to its panel name, from the
- * cached/live panel list (round 3, 2026-12-01). The name is never
- * trusted from the posted form. Returns "" when the id is blank or
- * the panel list is unavailable — the panel push below refreshes the
- * stored name from the panel's own answer.
- */
-function autods_addon_group_name_for_id(?AutodsClient $client, string $groupId): string
-{
-    $groupId = trim($groupId);
-    if ($groupId === "" || (int)$groupId <= 0) {
-        return "";
-    }
-    foreach (AutodsPanelLists::serviceGroups($client) as $group) {
-        if ((int)($group["id"] ?? 0) === (int)$groupId) {
-            return (string)($group["name"] ?? "");
-        }
-    }
-    return "";
-}
-
-/**
- * Best-effort push of the chosen service group to the panel
- * (POST /whmcs/services/<id>/service-group) so the traffic-basis
- * cascade sees it (round 3, 2026-12-01). The local record always
- * holds the choice; a panel failure only appends a notice — the save
- * itself never fails for it. On success the stored group name is
- * refreshed from the panel's answer. Returns "" on success/skipped,
- * else a short notice suffix (leading space included).
- */
-function autods_addon_push_service_group(int $serviceId, string $postedGroupId): string
-{
-    $postedGroupId = trim($postedGroupId);
-    $client = autods_addon_client();
-    if ($client === null) {
-        return " (Panel not configured — the service group is saved locally only; re-save when the panel is back.)";
-    }
-    try {
-        $response = $client->call("POST", "/whmcs/services/{$serviceId}/service-group",
-            ["service_group_id" => $postedGroupId === "" ? null : (int)$postedGroupId], null, 10);
-        $name = (string)($response["service_group_name"] ?? "");
-        if ($name !== "") {
-            AutodsServiceRecords::updateFields($serviceId, ["service_group_name" => $name]);
-        }
-        return "";
-    } catch (\Throwable $e) {
-        AutodsModuleLog::log("errors", "Service-group push to the panel failed",
-            $serviceId, null, ["error" => Redact::text($e->getMessage())]);
-        return " (Panel could not be reached — the service group is saved locally; re-save when the panel is back.)";
-    }
-}
+// Restructure 1.1.4 (G15): the service group is NO LONGER chosen by the
+// admin in the addon (the old autods_addon_group_name_for_id() +
+// autods_addon_push_service_group() helpers were removed). The group is
+// derived from the WHMCS product group and kept in sync with it (WHMCS
+// wins) — see AutodsPanelLists::syncGroupFromWhmcs().
 
 /**
  * Dashboard stats for the header gauges (BotNotifier-style): outbox queue
@@ -327,16 +276,13 @@ function autods_addon_handle_post(string $action): string
             if (isset($_POST["autods_create_record"]) && $serviceId > 0) {
                 AutodsServiceRecords::createForService($serviceId, $clientId,
                     (string)($_POST["package"] ?? ""));
-                $notice = "Service record created.";
-                // Round 3: a group chosen at creation is stored + pushed
-                // like an edit (the panel cascade needs it from day one).
-                if (array_key_exists("service_group_id", $_POST) && (string)$_POST["service_group_id"] !== "") {
-                    AutodsServiceRecords::updateFields($serviceId, [
-                        "service_group_id" => (string)$_POST["service_group_id"],
-                        "service_group_name" => autods_addon_group_name_for_id(
-                            autods_addon_client(), (string)$_POST["service_group_id"]),
-                    ]);
-                    $notice .= autods_addon_push_service_group($serviceId, (string)$_POST["service_group_id"]);
+                $notice = "رکورد سرویس ساخته شد.";
+                // Restructure 1.1.4 (G15): the panel's service group is
+                // derived from the WHMCS product group (WHMCS wins) —
+                // there is no posted group choice anymore.
+                $groupNotice = AutodsPanelLists::syncGroupFromWhmcs($serviceId);
+                if ($groupNotice !== "") {
+                    $notice .= " (همگام‌سازی گروه: " . $groupNotice . ")";
                 }
             } elseif ($serviceId > 0) {
                 $updated = AutodsServiceRecords::updateFields($serviceId, [
@@ -350,20 +296,23 @@ function autods_addon_handle_post(string $action): string
                     "seized_reason" => $_POST["seized_reason"] ?? "",
                     "shaped_bandwidth_mbps" => $_POST["shaped_bandwidth_mbps"] ?? "",
                     "shape_type" => $_POST["shape_type"] ?? "",
-                    // Round 3: the service group (panel dropdown). The
-                    // group name is resolved from the panel list at save
-                    // (never trusted from the posted form); the panel
-                    // push below refreshes it from the panel's answer.
-                    "service_group_id" => $_POST["service_group_id"] ?? "",
-                    "service_group_name" => autods_addon_group_name_for_id(
-                        autods_addon_client(), (string)($_POST["service_group_id"] ?? "")),
+                    // Restructure 1.1.4 (G3): the per-service fields.
+                    "ilo_ip" => $_POST["ilo_ip"] ?? "",
+                    "server_model" => $_POST["server_model"] ?? "",
+                    "server_ram_gb" => $_POST["server_ram_gb"] ?? "",
+                    "server_disk_gb" => $_POST["server_disk_gb"] ?? "",
+                    "server_cpu" => $_POST["server_cpu"] ?? "",
                 ]);
                 AutodsModuleLog::log("actions", "Service record updated by admin",
                     $serviceId, $clientId > 0 ? $clientId : null);
-                $notice = "Service record saved.";
-                // Service group: feed the panel basis cascade (round 3) —
-                // best effort only; a panel failure never fails the save.
-                $notice .= autods_addon_push_service_group($serviceId, (string)($_POST["service_group_id"] ?? ""));
+                $notice = "رکورد سرویس ذخیره شد.";
+                // Restructure 1.1.4 (G15): re-sync the group from WHMCS
+                // (the product may have moved groups) — best effort only;
+                // a panel failure never fails the save.
+                $groupNotice = AutodsPanelLists::syncGroupFromWhmcs($serviceId);
+                if ($groupNotice !== "") {
+                    $notice .= " (همگام‌سازی گروه: " . $groupNotice . ")";
+                }
                 // Shape box filled? Check the device and apply when missing.
                 if ($updated && $updated->shaped_bandwidth_mbps !== null
                     && (float)$updated->shaped_bandwidth_mbps > 0 && !empty($updated->shape_type)) {
@@ -372,33 +321,27 @@ function autods_addon_handle_post(string $action): string
                         $clientId > 0 ? $clientId : null,
                         (float)$updated->shaped_bandwidth_mbps, (string)$updated->shape_type
                     );
-                    $notice .= " Shape: " . $result["message"];
+                    $notice .= " — Shape: " . $result["message"];
                 }
             }
         } elseif ($action === "packages") {
             if (isset($_POST["autods_save_settings"])) {
-                $currency = (string)($_POST["currency"] ?? "");
-                if (!AutodsModuleSettings::setCurrency($currency)) {
-                    $notice = "Please choose a currency (تومان or ریال).";
-                } else {
-                    AutodsModuleSettings::setVatEnabled(isset($_POST["vat_enabled"]));
-                    AutodsModuleLog::log("actions",
-                        "Currency/VAT settings saved: {$currency}, VAT " . (AutodsModuleSettings::isVatEnabled() ? "on" : "off"));
-                    $notice = "Currency and VAT settings saved.";
-                }
+                // Restructure 1.1.4 (G12): the currency choice is gone —
+                // package prices follow the WHMCS system currency. This
+                // form now saves only the VAT toggle.
+                AutodsModuleSettings::setVatEnabled(isset($_POST["vat_enabled"]));
+                AutodsModuleLog::log("actions",
+                    "VAT settings saved: VAT " . (AutodsModuleSettings::isVatEnabled() ? "on" : "off"));
+                $notice = "تنظیمات مالیات ذخیره شد.";
             } elseif (isset($_POST["autods_save_package"])) {
-                if (AutodsModuleSettings::getCurrency() === null) {
-                    $notice = "اول ارز را انتخاب کنید — تا ارز تنظیم نشود پکیج ذخیره نمی‌شود.";
-                } else {
-                    $packageId = (int)($_POST["package_id"] ?? 0);
-                    $policy = AutodsPackages::expiryPolicy((string)($_POST["expiry_policy"] ?? "period"));
-                    $ok = $packageId > 0
-                        ? AutodsPackages::update($packageId, (string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy)
-                        : AutodsPackages::create((string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy) > 0;
-                    $notice = $ok ? "پکیج ذخیره شد." : "پکیج ذخیره نشد — نام، حجم ترافیک (> 0) و قیمت (>= 0) را بررسی کنید.";
-                    if ($ok) {
-                        AutodsModuleLog::log("actions", "Traffic package saved: " . (string)$_POST["name"]);
-                    }
+                $packageId = (int)($_POST["package_id"] ?? 0);
+                $policy = AutodsPackages::expiryPolicy((string)($_POST["expiry_policy"] ?? "period"));
+                $ok = $packageId > 0
+                    ? AutodsPackages::update($packageId, (string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy)
+                    : AutodsPackages::create((string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy) > 0;
+                $notice = $ok ? "پکیج ذخیره شد." : "پکیج ذخیره نشد — نام، حجم ترافیک (> 0) و قیمت (>= 0) را بررسی کنید.";
+                if ($ok) {
+                    AutodsModuleLog::log("actions", "Traffic package saved: " . (string)$_POST["name"]);
                 }
             } elseif (isset($_POST["autods_delete_package"])) {
                 $deleted = AutodsPackages::delete((int)($_POST["package_id"] ?? 0));
@@ -413,16 +356,16 @@ function autods_addon_handle_post(string $action): string
                         "show_usage_log" => AutodsModuleSettings::isShowUsageLog(),
                         "show_purchase_log" => AutodsModuleSettings::isShowPurchaseLog(),
                     ]);
-                $notice = "Customer visibility settings saved.";
+                $notice = "تنظیمات نمایش مشتری ذخیره شد.";
             }
         } elseif ($action === "webhooks") {
             if (isset($_POST["autods_save_webhooks_incoming"])) {
                 AutodsModuleSettings::setInboundWebhookEnabled(isset($_POST["inbound_enabled"]));
                 $interval = (int)($_POST["sync_interval_minutes"] ?? AutodsModuleSettings::SYNC_INTERVAL_DEFAULT);
                 if (!AutodsModuleSettings::setSyncIntervalMinutes($interval)) {
-                    $notice = "Sync interval must be between 1 and 60 minutes.";
+                    $notice = "فاصلهٔ همگام‌سازی باید بین ۱ تا ۶۰ دقیقه باشد.";
                 } else {
-                    $notice = "Incoming webhook settings saved.";
+                    $notice = "تنظیمات وب‌هوک ورودی ذخیره شد.";
                 }
                 AutodsModuleLog::log("actions", "Incoming webhook settings saved",
                     null, null, ["enabled" => AutodsModuleSettings::isInboundWebhookEnabled(), "interval" => AutodsModuleSettings::getSyncIntervalMinutes()]);
@@ -438,12 +381,12 @@ function autods_addon_handle_post(string $action): string
                     AutodsModuleSettings::setOutboundEventEnabled($ev, isset($_POST["event_" . $ev]));
                 }
                 AutodsModuleLog::log("actions", "Outgoing webhook settings saved");
-                $notice = "Outgoing webhook settings saved.";
+                $notice = "تنظیمات وب‌هوک خروجی ذخیره شد.";
             } elseif (isset($_POST["autods_test_webhook"])) {
                 $result = AutodsWebhookSender::testSend();
                 $notice = $result["sent"]
-                    ? "Test send succeeded."
-                    : "Test send failed: " . $result["error"];
+                    ? "ارسال آزمایشی موفق بود."
+                    : "ارسال آزمایشی ناموفق بود: " . $result["error"];
             }
         } elseif ($action === "settings") {
             // API connection settings (mod_autods_settings: autods_api_base_url
@@ -459,27 +402,27 @@ function autods_addon_handle_post(string $action): string
                 $secretStored = AutodsModuleSettings::getApiSecret() !== "";
                 $errors = [];
                 if ($baseUrl === "") {
-                    $errors[] = "API base URL is required.";
+                    $errors[] = "آدرس پایهٔ API الزامی است.";
                 } else {
                     $parts = parse_url($baseUrl);
                     $scheme = strtolower((string)($parts["scheme"] ?? ""));
                     if (!is_array($parts) || empty($parts["host"])
                         || ($scheme !== "http" && $scheme !== "https")) {
-                        $errors[] = "API base URL must be a valid http(s) URL with a host, e.g. https://autods.example.com.";
+                        $errors[] = "آدرس پایهٔ API باید یک URL معتبر http(s) با هاست باشد، مثل https://autods.example.com.";
                     }
                 }
                 if ($secretPosted === "" && !$secretStored) {
-                    $errors[] = "API secret is required — no secret is stored yet.";
+                    $errors[] = "رمز API الزامی است — هنوز رمزی ذخیره نشده است.";
                 }
                 if ($keyId === "") {
-                    $errors[] = "API key id is required.";
+                    $errors[] = "شناسهٔ کلید API الزامی است.";
                 } elseif (strpos($keyId, "ak_") !== 0 || strlen($keyId) < 4 || strlen($keyId) > 40) {
                     // The backend issues key ids as "ak_" + 24 hex chars
                     // (services_round3.py); the column holds at most 40.
-                    $errors[] = "API key id must start with ak_ (as issued in the AutoDS panel, e.g. ak_…).";
+                    $errors[] = "شناسهٔ کلید API باید با ak_ شروع شود (همان‌طور که در پنل AutoDS صادر می‌شود).";
                 }
                 if ($errors !== []) {
-                    $notice = "Error: " . implode(" ", $errors) . " Nothing was saved.";
+                    $notice = "خطا: " . implode(" ", $errors) . " هیچ‌چیز ذخیره نشد.";
                 } else {
                     AutodsModuleSettings::setApiBaseUrl($baseUrl);
                     if ($secretPosted !== "") {
@@ -493,12 +436,12 @@ function autods_addon_handle_post(string $action): string
                             "api_key_id" => $keyId,
                             "api_secret_changed" => $secretPosted !== "",
                         ]);
-                    $notice = "API connection settings saved.";
+                    $notice = "تنظیمات اتصال API ذخیره شد.";
                 }
             }
         }
     } catch (\Throwable $e) {
-        $notice = "Error: " . Redact::text($e->getMessage());
+        $notice = "خطا: " . Redact::text($e->getMessage());
         AutodsModuleLog::log("errors", "Addon admin action failed", null, null,
             ["error" => Redact::text($e->getMessage())]);
     }
@@ -561,6 +504,11 @@ function autods_addon_output($vars)
     // gradient header + theme switch (light/dark/auto), ring-gauge stats,
     // a 14-day log trend chart, and the tab bar. All scoped under
     // .autods-addon so the rest of the admin area is untouched.
+    // Restructure 1.1.4 (G1): the theme is applied BEFORE first paint by
+    // a synchronous inline script right after the root div opens (below)
+    // — the old $_COOKIE["autods_admin_theme"] read is dead (the JS only
+    // ever wrote localStorage) and caused a light-flash + repaint on
+    // every theme change. localStorage is the single source of truth.
     $autodsStats = autods_addon_stats();
     $autodsTrend = autods_addon_log_trend(14);
     $autodsGauge = static function (float $percent, string $cls) {
@@ -570,8 +518,6 @@ function autods_addon_output($vars)
     };
     $autodsTrendMax = 1;
     foreach ($autodsTrend as $day) { $autodsTrendMax = max($autodsTrendMax, $day["total"]); }
-    $autodsTheme = $_COOKIE["autods_admin_theme"] ?? "auto";
-    if (!in_array($autodsTheme, ["light", "dark", "auto"], true)) { $autodsTheme = "auto"; }
 ?>
 <style>
 .autods-addon{direction:rtl;text-align:right;color:#1e293b;font-family:Vazirmatn,"Segoe UI",Tahoma,Arial,sans-serif;}
@@ -612,9 +558,7 @@ function autods_addon_output($vars)
 .autods-addon .autods-tab{position:relative;padding:9px 16px;border:0;border-radius:11px;background:transparent;color:#64748b;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;transition:background-color .2s,color .2s,box-shadow .2s;}
 .autods-addon .autods-tab:hover{color:#6d28d9;background:#f3eefc;}
 .autods-addon .autods-tab.active{color:#fff;background:linear-gradient(135deg,#d936c7,#7b2ff7);box-shadow:0 8px 18px rgba(123,47,247,.28);}
-.autods-addon .autods-tab-panel{display:none;}
-.autods-addon .autods-tab-panel.active{display:block;animation:autodsFade .18s ease;}
-@keyframes autodsFade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+.autods-addon .autods-tab-panel.active{display:block;}
 .autods-addon .autods-notice{border-radius:12px;text-align:right;}
 .autods-addon table.table{border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06);}
 .autods-addon table.table thead th{background:#faf7ff;color:#4c1d95;}
@@ -674,9 +618,15 @@ function autods_addon_output($vars)
     // Root wrapper: every style rule is scoped under .autods-addon, so the
     // wrapper must come FIRST — without it nothing is styled (the broken
     // render after the chrome rebuild was exactly this: missing root div).
-    echo '<div class="autods-addon" data-theme-init="' . htmlspecialchars($autodsTheme) . '">';
+    // Restructure 1.1.4 (G1): the theme is set by a SYNCHRONOUS inline
+    // script right after the root div opens — before the header paints —
+    // so the theme can never flash or shift the layout. The script reads
+    // localStorage (the single source of truth); the theme switch at the
+    // bottom of the page only updates the button states afterwards.
+    echo '<div class="autods-addon">';
+    echo '<script>(function(){var m="auto";try{m=localStorage.getItem("autods_admin_theme")||"auto";}catch(e){}var t=m;if(m==="auto"){try{t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}catch(e){t="light";}}var r=document.querySelector(".autods-addon");if(r){r.setAttribute("data-theme",t);}})();</script>';
     // Header + theme switch (BotNotifier-equivalent geometry, AutoDS palette).
-    echo '<div class="autods-header" data-theme-init="' . htmlspecialchars($autodsTheme) . '">
+    echo '<div class="autods-header">
         <div>
             <h2>مدیریت ترافیک AutoDS</h2>
             <p>صف خروجی، سرویس‌ها، پکیج‌ها، لاگ‌ها و وب‌هوک‌ها — اتصال WHMCS به AutoDS</p>
@@ -713,7 +663,7 @@ function autods_addon_output($vars)
         </div>
         <div class="autods-stat">
             <div class="autods-gauge"><svg width="74" height="74" viewBox="0 0 74 74"><circle class="autods-gauge-bg" cx="37" cy="37" r="30"></circle>' . $autodsGauge($qBadPct, "bad") . '</svg><div class="autods-gauge-text">' . (int)$qBad . '</div></div>
-            <div><div class="autods-stat-label">ناموفق در صف</div><div class="autods-stat-value">' . (int)$autodsStats["outboxFailed"] . ' failed</div><div class="autods-stat-sub">' . (int)$autodsStats["outboxDead"] . ' dead</div></div>
+            <div><div class="autods-stat-label">ناموفق در صف</div><div class="autods-stat-value">' . (int)$autodsStats["outboxFailed"] . ' ناموفق</div><div class="autods-stat-sub">' . (int)$autodsStats["outboxDead"] . ' مرده</div></div>
         </div>
         <div class="autods-stat">
             <div class="autods-gauge"><svg width="74" height="74" viewBox="0 0 74 74"><circle class="autods-gauge-bg" cx="37" cy="37" r="30"></circle>' . $autodsGauge($svcPct, "") . '</svg><div class="autods-gauge-text">' . (int)$autodsStats["servicesTotal"] . '</div></div>
@@ -740,7 +690,12 @@ function autods_addon_output($vars)
     }
     echo '</div></div></div>';
 
-    // Tab set: every page renders once, hidden; ?action= picks the open tab.
+    // Tab set — LAZY-LOAD (restructure 1.1.4, G1): only the ACTIVE tab's
+    // template is included server-side, so About/Help (and every other
+    // page) never sit in the DOM of another tab. Tab buttons are plain
+    // full-page links to ?action= — no JS toggle, no hidden panels, no
+    // deferred iframes (the panel tab renders its iframe src directly
+    // when it is the active tab).
     $pages = [
         "queue"     => "صف خروجی",
         "services"  => "سرویس‌ها",
@@ -764,32 +719,31 @@ function autods_addon_output($vars)
         $active = ($key === $action) ? " active" : "";
         echo '<button type="button" class="autods-tab' . $active . '" role="tab"'
             . ' aria-selected="' . ($key === $action ? "true" : "false") . '"'
-            . ' data-tab="' . htmlspecialchars($key) . '"'
-            . ' onclick="autodsSwitchTab(\'' . htmlspecialchars($key) . '\')">'
+            . ' onclick="location.href=\'addonmodules.php?module=autods_addon&action=' . htmlspecialchars($key) . '\'">'
             . htmlspecialchars($label) . '</button>';
     }
     echo '</div>';
 
-    foreach ($pages as $key => $label) {
-        $file = __DIR__ . "/templates/" . $key . ".php";
-        if (!is_file($file)) {
-            continue;
-        }
-        $display = ($key === $action) ? "block" : "none";
-        // $autodsTabActive: templates with live content (panel iframe) use
-        // it to defer loading until the tab is first opened — the SSO token
-        // is 5-minute-lived and must not burn on a hidden tab.
-        $autodsTabActive = ($key === $action);
-        echo '<div class="autods-tab-panel" id="autods-tab-' . htmlspecialchars($key) . '"'
-            . ' role="tabpanel" style="display: ' . $display . ';">';
+    // Only the active tab is rendered.
+    $file = __DIR__ . "/templates/" . $action . ".php";
+    if (is_file($file)) {
+        // $autodsTabActive: templates with live content (panel iframe)
+        // used to defer loading until the tab was first opened — with
+        // lazy-load the active tab IS open, so the iframe renders its
+        // src directly (the SSO token is 5-minute-lived and must not
+        // burn on a hidden tab — there is no hidden tab anymore).
+        $autodsTabActive = true;
+        echo '<div class="autods-tab-panel active" id="autods-tab-' . htmlspecialchars($action) . '"'
+            . ' role="tabpanel">';
         include $file;
         echo '</div>';
     }
 
-    // Tab switcher + theme switch (BotNotifier-equivalent): tabs toggle
-    // panels and keep the ?action= deep link in sync; the theme switch sets
-    // data-theme on .autods-addon, persists in localStorage (light/dark/auto),
-    // and "auto" follows prefers-color-scheme.
+    // Theme switch (BotNotifier-equivalent): the switch sets data-theme
+    // on .autods-addon, persists in localStorage (light/dark/auto), and
+    // "auto" follows prefers-color-scheme. The theme itself is already
+    // applied by the synchronous inline script after the root div, so
+    // this only updates the button states on load.
     echo '<script>
 function autodsSetTheme(mode) {
     var root = document.querySelector(".autods-addon");
@@ -812,28 +766,6 @@ document.querySelectorAll(".autods-addon .autods-theme-btn").forEach(function (b
     try { mode = localStorage.getItem("autods_admin_theme") || "auto"; } catch (e) {}
     autodsSetTheme(mode);
 })();
-function autodsSwitchTab(key) {
-    var root = document.querySelector(".autods-addon");
-    if (!root) { return; }
-    root.querySelectorAll(".autods-tab").forEach(function (btn) {
-        var on = btn.getAttribute("data-tab") === key;
-        btn.classList.toggle("active", on);
-        btn.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    root.querySelectorAll(".autods-tab-panel").forEach(function (panel) {
-        panel.style.display = (panel.id === "autods-tab-" + key) ? "block" : "none";
-    });
-    // Deferred iframes (panel tab): first open swaps data-src into src.
-    root.querySelectorAll("iframe[data-src]").forEach(function (frame) {
-        var owner = frame.closest(".autods-tab-panel");
-        if (owner && owner.id === "autods-tab-" + key && frame.getAttribute("src") === "") {
-            frame.setAttribute("src", frame.getAttribute("data-src"));
-        }
-    });
-    if (history.replaceState) {
-        history.replaceState(null, "", "addonmodules.php?module=autods_addon&action=" + encodeURIComponent(key));
-    }
-}
 </script>';
 
     echo "</div>";

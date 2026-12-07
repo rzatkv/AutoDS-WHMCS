@@ -48,7 +48,7 @@ if ($serviceId > 0) {
             }
         }
         if ($secret === "" || $panelUrl === "") {
-            $error = "Panel URL or API secret is missing — set the addon Panel URL and the AutoDS API base URL / secret in module settings.";
+            $error = "آدرس پنل یا رمز API تنظیم نشده است — آدرس پنل ادان و آدرس پایهٔ API / رمز را در تنظیمات ماژول وارد کنید.";
         } else {
             // Admin SSO: cid = 0 (no client bound).
             $ssoUrl = AutodsSso::panelUrl(rtrim($panelUrl, "/"), AutodsSso::mint(0, $serviceId, $secret));
@@ -58,7 +58,12 @@ if ($serviceId > 0) {
     }
 }
 ?>
-<a href="addonmodules.php?module=autods_addon" class="btn btn-default btn-sm">صف خروجی</a>
+<?php // Restructure 1.1.4 (G1): tabs lazy-load now — the panel tab is
+      // only rendered when it IS the active tab, so the iframe always
+      // loads its src directly (the SSO token is 5-minute-lived and
+      // must not burn on a hidden tab — there is no hidden tab anymore).
+      // The stray "Queue" button that used to sit under the tab bar is
+      // gone too (the tab bar itself is the navigation). ?>
 <?php if ($serviceId <= 0): ?>
     <form method="get" action="addonmodules.php" class="form-inline mt-3">
         <input type="hidden" name="module" value="autods_addon">
@@ -78,16 +83,7 @@ if ($serviceId > 0) {
             <span class="autods-admin-panel-title">AutoDS &mdash; پنل مدیریت &mdash; سرویس #<?= $serviceId ?></span>
             <a class="btn btn-default btn-sm autods-admin-panel-open" href="<?= htmlspecialchars($ssoUrl) ?>" target="_blank" rel="noopener">باز کردن در تب جدید</a>
         </div>
-        <?php // Lazy iframe: when the panel tab is not the active one on load,
-              // the SSO token (5-minute lifetime) would expire before the admin
-              // switches to this tab. data-src + the tab switcher swap it in
-              // on first open; when the tab IS active, load immediately. ?>
-        <?php if (!empty($autodsTabActive)): ?>
-        <iframe src="<?= htmlspecialchars($ssoUrl) ?>" class="autods-admin-panel-frame" title="AutoDS admin panel" allow="fullscreen"></iframe>
-        <?php else: ?>
-        <iframe src="" data-src="<?= htmlspecialchars($ssoUrl) ?>" class="autods-admin-panel-frame" title="AutoDS admin panel" allow="fullscreen"></iframe>
-        <p class="text-muted mt-3">پنل با انتخاب تب «پنل» بارگذاری می‌شود (توکن SSO پنج‌دقیقه‌ای است و روی تب پنهان نسوخته باقی می‌ماند).</p>
-        <?php endif; ?>
+        <iframe src="<?= htmlspecialchars($ssoUrl) ?>" class="autods-admin-panel-frame" title="پنل مدیریت AutoDS" allow="fullscreen"></iframe>
     </div>
     <style>
     .autods-admin-panel {

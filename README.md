@@ -1,6 +1,6 @@
 # AutoDS Traffic — WHMCS Module
 
-Version 1.1.0 — for WHMCS 8.13.1 and AutoDS.
+Version 1.1.4 — for WHMCS 8.13.1 and AutoDS.
 
 Connects WHMCS to AutoDS for dedicated-server traffic provisioning: when a
 customer orders (and pays for) a product that uses this module, WHMCS
@@ -60,24 +60,25 @@ nothing is ever reported as done while AutoDS has not confirmed it.
 
 ### Server module — product ConfigOptions
 
+Since 1.1.4 the product's module settings contain **only** the default
+monthly traffic quota — the 9 other options from 1.1.3 and earlier
+(Physical Interface, VLAN ID, IP Range, NfSen Source, Server Model, CPU
+Cores, RAM, Disk, iLO IP, Panel URL) were removed: the backend never read
+them, and the panel URL now lives only in the addon config (below). The
+product group is WHMCS's own native product group — the module adds no
+group field; the panel's service group is derived from it and kept in
+sync (WHMCS is the source of truth).
+
 | Option | What it is |
 |---|---|
-| Monthly Quota (GB) | Monthly traffic quota in GB (default 100) |
-| Physical Interface | Router physical interface, e.g. `GigabitEthernet0/0/1` |
-| VLAN ID | Customer VLAN id |
-| IP Range | Assigned IP range (CIDR) |
-| NfSen Source | NfSen source name |
-| Server Model | Physical server model |
-| CPU Cores | Dedicated CPU cores |
-| RAM (GB) | Dedicated RAM in GB |
-| Disk (GB) | Dedicated disk in GB |
-| iLO IP | iLO address (server-side only, never shown to clients) |
-| **Panel URL** | AutoDS panel base URL for the client-area iframe and SSO, e.g. `{panel_url}` (no trailing slash, no `#/services` part). Leave empty to derive it from the server hostname. |
+| Monthly Quota (GB) | Default monthly traffic quota in GB (default 100). Applied via ChangePackage / "Sync now" — NOT at create time (see "Identifier-only creation"). |
 
-> **The ConfigOptions above are product metadata only.** They describe the
-> product in WHMCS; except for the Panel URL (used for the iframe/SSO
-> links) they are **NOT applied at create time** — see "Identifier-only
-> creation" below.
+> **The ConfigOption above is product metadata only.** It describes the
+> product in WHMCS; it is **NOT applied at create time** — see
+> "Identifier-only creation" below. The per-service fields (Shape, IP
+> address, interface, interface mode, iLO IP, server model, RAM, storage,
+> CPU) are filled in later, per purchased service, in the addon **Services**
+> tab (or mapped from WHMCS custom fields in the addon **Field mapping** tab).
 
 ### Addon settings
 
@@ -119,8 +120,9 @@ values **must match**:
    admin-only) — the panel domain / base URL, e.g.
    `https://panel.example.com` (or the demo `https://rzatkv.github.io/AutoDS/`).
    AutoDS builds the password-reset links it sends from this value.
-2. **In this WHMCS module:** the **Panel URL** setting (product
-   ConfigOptions, and the addon's Panel URL field). The iframe `src` and
+2. **In this WHMCS module:** the **Panel URL** setting in the ADDON config
+   (Setup → Addon Modules → AutoDS Traffic → `panel_url`; the product
+   ConfigOption "Panel URL" was removed in 1.1.4). The iframe `src` and
    the SSO redirect are built from this value:
    `{panel_url}/#/services?sso=<token>`
 
@@ -143,9 +145,10 @@ AutoDS side, and the module side follows it via its own Panel URL setting.
 > It does **NOT** send quota, physical interface, VLAN, IP range, NfSen
 > source, hardware (server model / CPU / RAM / disk / iLO), customer group
 > or any legal-entity data at create time. **The admin enters the rest
-> later in the AutoDS panel** — router/source, quota, actions and group.
-> The WHMCS product ConfigOptions for quota/interface/VLAN etc. remain
-> product metadata and are NOT applied at create time.
+> later in the addon Services tab** (or via field mapping) — interface,
+> router, quota, actions and group. The product's only ConfigOption
+> (Monthly Quota) remains product metadata and is NOT applied at create
+> time; the quota is applied later via ChangePackage / "Sync now".
 >
 > The admin "Sync now" button is the explicit exception: it pushes the
 > current WHMCS ConfigOptions to AutoDS as a full sync payload — use it
@@ -163,8 +166,8 @@ AutoDS side, and the module side follows it via its own Panel URL setting.
 | Package change (`ChangePackage`) | Updates quota / policy / command parameters |
 | Admin → "Sync now" button | Full sync of the current WHMCS ConfigOptions |
 | Admin → "Reset monthly quota" button | Resets the monthly quota |
-| Admin → "Dry-run preview" button | Dry-run with an approved template version (enqueued) |
-| Admin → "Retry queue item" button | Retries failed outbox rows + flushes due rows |
+| Admin → "پیش‌نمایش آزمایشی" button | Dry-run with an approved template version (enqueued) |
+| Admin → "تلاش دوبارهٔ صف" button | Retries failed outbox rows + flushes due rows |
 | Invoice paid (`InvoicePaid` hook) | Enqueues a `renew` event for the service |
 | Service edited (`ServiceEdit` hook) | Enqueues a `change_package` event |
 | Daily cron (`DailyCronJob` hook) | Flushes due outbox rows (exponential backoff, max 6 attempts) |
@@ -177,23 +180,23 @@ run twice — a retried event is deduplicated by AutoDS.
 
 ## Service records + Shape (new in 1.1.0)
 
-- **Service records (brief §9.1–9.2, §5):** as soon as a customer buys a service, a record is created in the SEPARATE table `mod_autods_service_records` (never a WHMCS core table), mapped to its WHMCS service (`whmcs_service_id`) and client (`whmcs_client_id`). The AutoDS service ID is auto-generated as `ADS-SRV-YYYY-NNNNNN` (one sequence per year). The admin then fills in the rest on the addon **Services** page (or the admin services tab): interface on device, router device, shaped bandwidth + Shape type, IP range, interface type (`port-channel` | `vlan` | `ethernet`). Last-received usage (`last_usage_gb`, `last_usage_at`) is updated by incoming usage webhooks.
-- **Shape (brief §9.3):** the admin enters a Shape value (bandwidth, Mbps) in the Shape box and sets its type to `input` or `output`. On save (addon Services page, admin services tab save, or the **“Check & apply Shape”** admin button) the module CHECKS whether the limit is configured on the Cisco router/switch via `POST /whmcs/services/<id>/shape-check`; if it is NOT configured, it APPLIES the limit via `POST /whmcs/services/<id>/shape-apply` and logs it (category `shape`). If the shape-check endpoint is unreachable in the test environment, a clearly-marked mockable device check runs instead (`AutodsShape::mockDeviceCheck()` / `setDeviceCheckCallback()`), logs the outcome as mock, and touches no real device.
+- **Service records (brief §9.1–9.2, §5):** as soon as a customer buys a service, a record is created in the SEPARATE table `mod_autods_service_records` (never a WHMCS core table), mapped to its WHMCS service (`whmcs_service_id`) and client (`whmcs_client_id`). The AutoDS service ID is auto-generated as `ADS-SRV-YYYY-NNNNNN` (one sequence per year). The admin then fills in the rest on the addon **Services** page (or the admin services tab): interface on device, router device, shaped bandwidth + Shape type, IP range, interface type (`port-channel` | `vlan` | `ethernet`), iLO IP, server model, server RAM, server storage (hard disk) and server CPU. Last-received usage (`last_usage_gb`, `last_usage_at`) is updated by incoming usage webhooks. The service group is derived from the WHMCS product group and kept in sync — WHMCS is the source of truth (1.1.4).
+- **Shape (brief §9.3):** the admin enters a Shape value (bandwidth, Mbps) in the Shape box and sets its type to `input` or `output`. On save (addon Services page, admin services tab save, or the **«بررسی و اعمال Shape»** admin button) the module CHECKS whether the limit is configured on the Cisco router/switch via `POST /whmcs/services/<id>/shape-check`; if it is NOT configured, it APPLIES the limit via `POST /whmcs/services/<id>/shape-apply` and logs it (category `shape`). If the shape-check endpoint is unreachable in the test environment, a clearly-marked mockable device check runs instead (`AutodsShape::mockDeviceCheck()` / `setDeviceCheckCallback()`), logs the outcome as mock, and touches no real device. A non-501 HTTP error during the check no longer crashes the admin button page (1.1.4: the check call is try/catch-guarded); a 501 from the panel means "shape is not available — no real device check is configured" and is shown as such, never as a false success.
 
-## Traffic packages, VAT, currency (new in 1.1.0)
+## Traffic packages, VAT, currency (new in 1.1.0, currency changed in 1.1.4)
 
-- **Packages (brief §9.10–11):** traffic purchases are based on traffic packages. The admin defines them on the addon **Packages** page: name, traffic amount (GB), price, active. Only active packages are offered to customers.
+- **Packages (brief §9.10–11):** traffic purchases are based on traffic packages. The admin defines them on the addon **Packages** page: name, traffic amount (GB), price, active, and **expiry policy** — "until end of service period" (default) or "no expiry" (1.1.4). Only active packages are offered to customers.
 - **VAT (brief §9.12):** a toggle “add 10% VAT to package amounts”. When on, displayed and charged amounts include 10% VAT and the breakdown shows the VAT line (base + 10% + total).
-- **Currency (brief §9.13, user decision 2026-11-30):** ADMIN-SELECTABLE — تومان or ریال. There is **no hardcoded default**: if unset, the Packages page forces a choice (packages cannot be saved and purchases stay blocked). Every amount in the module — packages, purchase flows, logs, wallet messages — displays in the chosen currency consistently.
+- **Currency (1.1.4 — changed):** prices follow the **WHMCS system currency** (the default currency in Setup → Payments → Currencies). The module's own تومان/ریال picker was removed in 1.1.4; every amount in the module — packages, purchase flows, logs, wallet messages — displays in the WHMCS default currency consistently. If no default currency is configured, purchases are blocked with a clear message telling the admin to set one.
 
 ## Client area: usage graph, logs, status, wallet-only purchase (new in 1.1.0)
 
 The native client-area view (`templates/overview.tpl`, used whenever the panel iframe/SSO is unavailable) shows:
 
-- **Usage graph for FIVE ranges (brief §9.4):** 6 hours, daily, 2 days, 1 month, 3 months — a range switcher fetches `GET /whmcs/services/<id>/usage?range=6h|daily|2d|1m|3m`.
+- **Usage graph for SEVEN ranges (brief §9.4):** hourly, 6 hours, daily, 2 days, 1 month, 3 months, 6 months, 1 year — a range switcher fetches `GET /whmcs/services/<id>/usage?range=hourly|6h|daily|2d|1m|3m|6m|1y`.
 - **Usage log + purchase log (brief §9.5)** for the customer, from `GET /whmcs/services/<id>/traffic-records` (local `mod_autods_traffic_records` fallback).
-- **Service status (brief §9.6):** غیرفعال (inactive) / در حال فعال‌سازی (activating) / اتمام ترافیک (محدود شده) (limited — traffic exhausted) / تمدید نشده (not renewed) / فعال (active), fa + en.
-- **Traffic purchase ONLY with explicit confirmation AND ONLY via wallet (brief §9.7):** the customer picks a package, sees the summary with the VAT breakdown and wallet balance, and only the confirm POST charges the wallet (WHMCS client credit). No other payment path exists in this flow.
+- **Service status (brief §9.6):** غیرفعال (inactive) / در حال فعال‌سازی (activating) / اتمام ترافیک (محدود شده) (limited — traffic exhausted) / تمدید نشده (not renewed) / فعال (active), Persian only.
+- **Traffic purchase ONLY with explicit confirmation AND ONLY via wallet (brief §9.7):** the customer picks a package, sees the summary with the VAT breakdown and wallet balance, and only the confirm POST charges the wallet (WHMCS client credit). No other payment path exists in this flow. The purchase expiry is shown honestly: "until end of service period" when the period end is known, "no expiry" for no-expiry packages, and "نامشخص" (unknown) when the period end was not recorded.
 - **Shape is NEVER shown to the customer (brief §9.8):** no Shape value is passed to any client template (grep-verified — no `shape` string in `templates/overview.tpl` / `templates/purchase.tpl`); only admin views show it.
 - **Insufficient wallet (brief §9.9):** the customer is told the EXACT amount to top up, e.g. «برای خرید این بسته باید X تومان شارژ کنید», so they can charge the wallet and come back to buy.
 
@@ -206,7 +209,7 @@ Three separate on/off switches in the addon admin area (Packages page → “Cus
 
 ## All traffic recorded (brief §9.14)
 
-Every purchase and every usage event is recorded — preferred path: the Django API `POST /traffic/records`; fallback: the local table `mod_autods_traffic_records` (used automatically when the API is unreachable, so the record is never lost).
+Every purchase and every usage event is recorded — preferred path: the Django API `POST /whmcs/traffic/records` (HMAC, stores `expires_at` on the panel too, 1.1.4); fallback: the local table `mod_autods_traffic_records` (used automatically when the API is unreachable, so the record is never lost).
 
 ## Categorized logs (brief §9.15 / rule 15)
 
@@ -277,8 +280,8 @@ rounded glass card).
   embeds the same panel for staff; without a service id it shows a small
   service-ID picker.
 - **Native SSO buttons:** the module implements
-  `autods_traffic_ServiceSingleSignOn` ("Login to AutoDS") and
-  `autods_traffic_AdminSingleSignOn` ("Login to AutoDS as Admin"). Both
+  `autods_traffic_ServiceSingleSignOn` («ورود به AutoDS») and
+  `autods_traffic_AdminSingleSignOn` («ورود به AutoDS به‌عنوان ادمین»). Both
   redirect to the signed panel URL. If no signed URL can be built (panel
   URL / secret missing), they fall back to the plain panel URL (login
   page) and log the reason.
@@ -304,7 +307,7 @@ token = base64url(JSON {cid, sid, exp}) "." lowercase-hex HMAC-SHA256(secret, pa
   and never sent except inside the token signature (which cannot be
   reversed to recover the secret).
 - Iframe / redirect URL: `{panel_url}/#/services?sso=<token>` where
-  `{panel_url}` is the module's Panel URL setting (see above).
+  `{panel_url}` is the addon config's Panel URL setting (see above).
 - The token is minted server-side at page-render time, so its 5-minute
   lifetime only has to cover the redirect/iframe load, not the session —
   the backend opens the panel session after verifying the token.
@@ -337,18 +340,18 @@ part of the body or the URL. All log output goes through `lib/Redact.php`
 | Model | `lib/SsoToken.php` | SSO token minting + panel-URL resolution |
 | Model | `lib/ServiceRecords.php` | Service records (`mod_autods_service_records`, ADS-SRV-YYYY-NNNNNN) |
 | Model | `lib/ModuleLog.php` | Categorized module logs (`mod_autods_logs`) |
-| Model | `lib/ModuleSettings.php` | Currency, VAT, webhook + sync-interval settings (`mod_autods_settings`) |
+| Model | `lib/ModuleSettings.php` | WHMCS system currency (read-only), VAT, webhook settings (`mod_autods_settings`) |
 | Model | `lib/Packages.php` | Traffic packages (`mod_autods_packages`) |
 | Model | `lib/TrafficRecords.php` | Traffic records — API preferred, local fallback table |
 | Model | `lib/ShapeCheck.php` | Shape check + apply (device check, mockable) |
 | Model | `lib/WalletPurchase.php` | Wallet-only purchase with explicit confirmation |
-| Model | `lib/StatusLabels.php` | Customer-facing statuses (fa+en) + usage ranges |
+| Model | `lib/StatusLabels.php` | Customer-facing statuses (fa-only) + usage ranges |
 | Model | `lib/WebhookReceiver.php` | Incoming AutoDS → WHMCS usage webhooks (HMAC verify, fail closed) |
 | Model | `lib/WebhookSender.php` | Outgoing WHMCS → AutoDS event webhooks (HMAC sign, retry) |
 | Model | `lib/WebhookDeliveries.php` | Webhook delivery log, both directions |
 | Hooks | `hooks.php` | React-only hooks: enqueue outbox events, daily cron flush |
 | View | `templates/panel.tpl` | Client-area iframe wrapper (Smarty) |
-| View | `templates/overview.tpl` | Native usage view: status pill, 5-range graph, usage + purchase logs |
+| View | `templates/overview.tpl` | Native usage view: status pill, 7-range graph, usage + purchase logs |
 | View | `templates/purchase.tpl` | Wallet-only traffic purchase (confirm step, VAT breakdown) |
 | View | `templates/error.tpl` | Client-area error fallback |
 | Addon | `modules/addons/autods_addon/` | Admin addon: queue viewer, service records, packages, categorized logs, webhooks, admin iframe panel page, help, about |
@@ -372,11 +375,11 @@ part of the body or the URL. All log output goes through `lib/Redact.php`
 - `modules/servers/autods_traffic/lib/Redact.php` — log masking.
 - `modules/servers/autods_traffic/lib/SsoToken.php` — SSO tokens.
 - `modules/servers/autods_traffic/templates/panel.tpl` — client iframe.
-- `modules/servers/autods_traffic/templates/overview.tpl` — native usage view (status, 5-range graph, usage + purchase logs).
+- `modules/servers/autods_traffic/templates/overview.tpl` — native usage view (status, 7-range graph, usage + purchase logs).
 - `modules/servers/autods_traffic/templates/purchase.tpl` — wallet-only purchase flow.
 - `modules/servers/autods_traffic/lib/ServiceRecords.php` — service records.
 - `modules/servers/autods_traffic/lib/ModuleLog.php` — categorized logs.
-- `modules/servers/autods_traffic/lib/ModuleSettings.php` — currency / VAT / webhook settings.
+- `modules/servers/autods_traffic/lib/ModuleSettings.php` — WHMCS system currency (read-only) / VAT / webhook settings.
 - `modules/servers/autods_traffic/lib/Packages.php` — traffic packages.
 - `modules/servers/autods_traffic/lib/TrafficRecords.php` — traffic records.
 - `modules/servers/autods_traffic/lib/ShapeCheck.php` — Shape check + apply.
@@ -387,7 +390,7 @@ part of the body or the URL. All log output goes through `lib/Redact.php`
 - `modules/servers/autods_traffic/lib/WebhookDeliveries.php` — webhook delivery log.
 - `modules/addons/autods_addon/webhook.php` — incoming webhook endpoint.
 - `modules/addons/autods_addon/templates/services.php` — service records admin page.
-- `modules/addons/autods_addon/templates/packages.php` — packages / VAT / currency admin page.
+- `modules/addons/autods_addon/templates/packages.php` — packages / VAT / expiry-policy admin page.
 - `modules/addons/autods_addon/templates/logs.php` — categorized log viewer.
 - `modules/addons/autods_addon/templates/webhooks.php` — webhook settings, both directions + delivery log.
 - `modules/addons/autods_addon/templates/nav.php` — addon navigation.
@@ -415,7 +418,7 @@ package Django imports, plus its tests:
    `templates/panel.tpl`, `templates/panel.php` (addon), the
    `ServiceSingleSignOn` / `AdminSingleSignOn` functions and the
    iframe-first `ClientArea` in `autods_traffic.php`, plus the
-   `Panel URL` config option (server module) and addon field.
+   Panel URL addon field (the product ConfigOption was removed in 1.1.4).
 3. **Bug fix** — `lib/AutodsClient.php`: the import source calls
    `AutodsClient::idempotencyKey()` but never defines it (fatal error on
    every module action). The method is defined here with the same
@@ -434,12 +437,12 @@ package Django imports, plus its tests:
 | Symptom | Likely cause / fix |
 |---|---|
 | `Test Connection` fails | Wrong hostname/port/secret, or AutoDS unreachable from the WHMCS server. Check the server record; `GET /whmcs/ping` must answer. |
-| Client area shows the old usage table instead of the panel | No Panel URL resolved: set the product's **Panel URL** (or make sure the server record has a hostname). |
+| Client area shows the old usage table instead of the panel | No Panel URL resolved: set the addon's **Panel URL** (or make sure the server record has a hostname). |
 | Iframe is blank / refuses to load | Panel URL wrong or unreachable from the client's browser; or the AutoDS panel sends `X-Frame-Options: DENY` / a CSP `frame-ancestors` that excludes the WHMCS origin — the panel must allow framing from WHMCS. Check the "open in a new tab" link: if that works, it is a framing policy issue. |
 | SSO redirect lands on the panel login page | Token expired (>5 min between render and load — reload the page) or the backend rejected it (wrong secret, or `POST /api/v1/whmcs/sso` not implemented / mismatched contract). Check the module log (`Utilities → Logs → Module Log`, redacted). |
 | Panel loads but shows the wrong service / no service | The panel URL in the module does not match the panel domain in AutoDS Settings → Site — set both to the same value (see "Panel domain" above). |
-| Actions fail with "AutoDS action failed" | See the outbox in the addon (Queue tab): the event is queued and retried by the daily cron; use "Retry queue item" on the service to retry now. |
-| Queue rows stuck in `dead` | 6 attempts exhausted (exponential backoff 1–30 min). Fix the underlying cause, then use "Retry queue item" to revive them. |
+| Actions fail with "AutoDS action failed" | See the outbox in the addon (Queue tab): the event is queued and retried by the daily cron; use «تلاش دوبارهٔ صف» on the service to retry now. |
+| Queue rows stuck in `dead` | 6 attempts exhausted (exponential backoff 1–30 min). Fix the underlying cause, then use «تلاش دوبارهٔ صف» to revive them. |
 | `Call to undefined method AutodsClient::idempotencyKey()` | You are running the old import-source copy, not this distributable — copy `modules/` from this package. |
 
 ## Honest caveat — not tested against a real WHMCS
@@ -455,6 +458,15 @@ status: `php -l` was unavailable in the VM (no PHP binary), so every PHP
 file was verified with a manual brace/paren/bracket balance check instead
 
 ## Updates
+
+### 2026-12-07 Restructure (1.1.4)
+- **Product settings — only Monthly Quota (GB):** the 9 dead product options (Physical Interface, VLAN ID, IP Range, NfSen Source, Server Model, CPU Cores, RAM, Disk, iLO IP) and the Panel URL option were removed from `ConfigOptions()`; the backend never read them. The product group is WHMCS's own native product group — the module adds no group field. The Panel URL lives only in the addon config (`panel_url`).
+- **Service-group sync (WHMCS is the source of truth):** when a service is created/provisioned or synced, the panel's `service_group` is derived from the WHMCS product's group (`tblproducts.gid` → `tblproductgroups.name`) and kept in sync; the Services tab shows the WHMCS group read-only. Backend change: `POST /whmcs/services/<id>/service-group` accepts `service_group_name` (get-or-create by name).
+- **Per-service fields (10 attributes):** iLO IP, server model, server RAM, server storage and server CPU join the existing Shape/IP/interface fields — new columns in `mod_autods_service_records` (self-healing ALTER), allowlist + admin services-tab save + Services-tab edit form + WHMCS custom-field mapping (`FieldMap`). `vlan_id` and `nfsen_source` dropped from field mapping.
+- **Currency — WHMCS system currency:** the module's تومان/ریال picker is gone; package prices follow the WHMCS default currency. The shape-check crash is fixed (non-501 errors no longer fatal the admin button page); `GET /whmcs/module/settings` is no longer called; the outbox flush limit is 50; the hook loader is also called on activation.
+- **Packages:** expiry policy per package — "until end of service period" or "no expiry" (form control added; previously the form never sent it, so every package got "period"). The admin **Finance** tab shows purchased traffic per service and per customer, with expired purchases excluded and marked; the 30-day column now honestly shows the last usage update time. Purchase records are also stored on the panel (`POST /whmcs/traffic/records`, `expires_at` included); NULL expiry displays as «نامشخص» everywhere.
+- **Usage ranges — SEVEN:** hourly (true 1-hour window), 6h, daily, 2d, 1m, 3m, 6m, 1y — the backend `service_usage_points()` gained `hourly`/`6m`/`1y`; the module no longer aliases "hourly" to 6h.
+- **Appearance (1.1.4):** full Persian UI (status pill, basis label, button labels, SSO labels, all addon templates); no theme flash (synchronous theme-init before first paint; dead cookie read removed); tabs are full-page navigation — only the active tab is rendered, so About/Help content no longer sits in the DOM on every tab; the stray Queue button under the tab bar is gone; the sync-interval dropdown (unrequested, second source of truth) is removed — the Webhooks-page input is the single source of truth. Version 1.1.4 in both `version.json` files, `about.php` fallback and addon config.
 
 ### 2026-12-01 WHMCS module ↔ backend endpoint-mismatch fixes
 - Lifecycle actions now call the backend's hyphenated routes (`change-package`, `reset-quota`, `dry-run`): `AutodsClient::apiActionPath()` maps the WHMCS underscore action names to the route segments in one shared place, used by both `autods_traffic_run_action()` and the outbox flush. The idempotency key is still computed from the original underscore action name, so retry semantics are unchanged. Single-word actions (`create`, `suspend`, `unsuspend`, `terminate`, `renew`, `sync`) are identical on both sides.

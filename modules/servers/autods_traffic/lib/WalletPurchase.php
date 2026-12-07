@@ -47,12 +47,11 @@ class AutodsWalletPurchase
         return $credit !== null && is_numeric($credit) ? (float)$credit : 0.0;
     }
 
-    /** Exact top-up message for an insufficient wallet (fa + en). */
+    /** Exact top-up message for an insufficient wallet. */
     public static function topUpMessage(float $shortfall): string
     {
         $amount = AutodsModuleSettings::formatAmount($shortfall);
-        return "برای خرید این بسته باید {$amount} شارژ کنید. لطفاً کیف پول خود را شارژ کنید و دوباره برای خرید برگردید."
-            . " / To buy this package you need to top up your wallet by {$amount} first, then come back to buy.";
+        return "برای خرید این بسته باید {$amount} شارژ کنید. لطفاً کیف پول خود را شارژ کنید و دوباره برای خرید برگردید.";
     }
 
     /**
@@ -69,7 +68,7 @@ class AutodsWalletPurchase
         if ($currency === null) {
             return [
                 "status" => "currency_not_set",
-                "message" => "ارز هنوز توسط ادمین انتخاب نشده است؛ خرید فعلاً ممکن نیست. / The currency has not been chosen by the admin yet, so purchases are unavailable.",
+                "message" => "ارز پیش‌فرض WHMCS تنظیم نشده است؛ ابتدا در WHMCS یک ارز پیش‌فرض انتخاب کنید (Setup → Payments → Currencies)، بعد خرید ممکن می‌شود.",
             ];
         }
         $package = AutodsPackages::get($packageId);
@@ -163,7 +162,7 @@ class AutodsWalletPurchase
             }
             $expiryNote = $expiresAt !== null
                 ? "تا پایان دورهٔ سرویس"
-                : "تا پایان دورهٔ سرویس (پایان دوره ثبت نشد — بعداً در تب سرویس‌ها دیده می‌شود)";
+                : "نامشخص — پایان دوره ثبت نشد؛ بعداً در تب سرویس‌ها دیده می‌شود";
         } else {
             $expiryNote = "بدون تاریخ انقضا";
         }

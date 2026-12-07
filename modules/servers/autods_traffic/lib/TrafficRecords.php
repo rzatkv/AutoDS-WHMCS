@@ -2,11 +2,13 @@
 /**
  * AutodsTrafficRecords: EVERY traffic event is recorded (brief §9.14).
  *
- * Preferred path: the Django API POST /traffic/records (the backend worker
- * owns that endpoint; the call is HMAC-signed like every other API call).
- * Fallback: the local table mod_autods_traffic_records, used when the API
- * is unreachable — the record is never lost, and the addon/client-area log
- * views read the local table in that case.
+ * Preferred path: the Django API POST /whmcs/traffic/records (HMAC,
+ * restructure 1.1.4 G13 — the old "/traffic/records" path 405s: the
+ * round-3 view there is GET-only with session auth, so records only ever
+ * landed in the local table). Fallback: the local table
+ * mod_autods_traffic_records, used when the API is unreachable — the
+ * record is never lost, and the addon/client-area log views read the
+ * local table in that case.
  *
  * Kinds: "purchase" (a traffic package bought) and "usage" (traffic
  * consumed, as reported by the API / NfSen sync). No Shape values are
@@ -67,7 +69,11 @@ class AutodsTrafficRecords
         ];
         if ($client !== null) {
             try {
-                $client->call("POST", "/traffic/records", $record);
+                // Restructure 1.1.4 (G13): POST /whmcs/traffic/records —
+                // the HMAC endpoint that stores the record (with
+                // expires_at) in the panel. The old "/traffic/records"
+                // path 405s (GET-only, session auth).
+                $client->call("POST", "/whmcs/traffic/records", $record);
                 AutodsModuleLog::log($kind === "purchase" ? "purchases" : "usage",
                     "Traffic record sent to AutoDS ({$kind}, {$amountGb} GB)",
                     $whmcsServiceId, $whmcsClientId,
@@ -75,7 +81,7 @@ class AutodsTrafficRecords
                 return ["stored" => "api", "record" => $record];
             } catch (\Throwable $e) {
                 AutodsModuleLog::log("errors",
-                    "AutoDS /traffic/records unreachable — record kept locally",
+                    "AutoDS /whmcs/traffic/records unreachable — record kept locally",
                     $whmcsServiceId, $whmcsClientId,
                     ["error" => Redact::text($e->getMessage())]);
             }

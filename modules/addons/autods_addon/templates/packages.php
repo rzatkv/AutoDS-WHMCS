@@ -1,12 +1,12 @@
 <?php
 /**
- * Packages page — traffic packages + VAT + currency (brief §9.10–13).
+ * Packages page — traffic packages + VAT (brief §9.10–13).
  *
- * The admin defines packages (name, traffic amount, price, active). The
- * 10% VAT toggle and the currency (تومان | ریال) live here too. Currency
- * has NO hardcoded default: until the admin chooses, the page forces the
- * choice (banner below) and packages cannot be saved; every amount in
- * the module is then displayed in the chosen currency consistently.
+ * The admin defines packages (name, traffic amount, price, active,
+ * expiry policy: until end of service period, or no expiry). The 10%
+ * VAT toggle lives here too. Prices follow the WHMCS SYSTEM currency
+ * (restructure 1.1.4, G12) — there is no module-side currency picker
+ * anymore; the current system currency is shown below for reference.
  */
 // Self-healing (1.1.2): create the settings + packages tables on first
 // view when activation never created them (the 1.1.1 guard bug).
@@ -20,40 +20,27 @@ $editPackage = $editId > 0 ? AutodsPackages::get($editId) : null;
 $packages = AutodsPackages::all();
 ?>
 <div class="autods-packages">
-    <h3>پکیج‌های ترافیک، مالیات و ارز</h3>
-
-    <?php if ($currency === null): ?>
-    <div class="alert alert-warning"><strong>ارز هنوز انتخاب نشده است.</strong>
-        ارز را در فرم زیر انتخاب کنید (تومان یا ریال) — تا انتخاب نشود، پکیج‌ها ذخیره نمی‌شوند و خرید ترافیک مسدود است. ارز پیش‌فرض وجود ندارد.</div>
-    <?php endif; ?>
+    <h3>پکیج‌های ترافیک و مالیات</h3>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>ارز و مالیات</strong></div>
+        <div class="panel-heading"><strong>مالیات و ارز</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages" class="form-inline">
                 <input type="hidden" name="autods_save_settings" value="1">
-                <label>ارز
-                    <select name="currency" class="form-control" required>
-                        <option value="">— انتخاب کنید —</option>
-                        <?php foreach (AutodsModuleSettings::CURRENCIES as $code => $label): ?>
-                        <option value="<?= $code ?>" <?= $currency === $code ? "selected" : "" ?>><?= $label ?> (<?= $code ?>)</option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
                 <label style="margin-inline-start: 16px;">
                     <input type="checkbox" name="vat_enabled" value="1" <?= $vatEnabled ? "checked" : "" ?>>
                     افزودن ۱۰٪ مالیات بر ارزش افزوده به مبالغ پکیج‌ها
                 </label>
                 <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات</button>
             </form>
-            <p class="text-muted">وقتی مالیات روشن است، مبالغ نمایش و کسر شامل ۱۰٪ مالیات است و تفکیک، ردیف مالیات را نشان می‌دهد. ارز فعلی: <strong><?= $currency !== null ? htmlspecialchars(AutodsModuleSettings::CURRENCIES[$currency]) : "— not chosen —" ?></strong></p>
+            <p class="text-muted">وقتی مالیات روشن است، مبالغ نمایش و کسر شامل ۱۰٪ مالیات است و تفکیک، ردیف مالیات را نشان می‌دهد. قیمت پکیج‌ها به ارز پیش‌فرض WHMCS است: <strong><?= $currency !== null ? htmlspecialchars(AutodsModuleSettings::currencyLabel($currency)) . " (" . htmlspecialchars($currency) . ")" : "تنظیم نشده است — در WHMCS یک ارز پیش‌فرض انتخاب کنید (Setup → Payments → Currencies)" ?></strong></p>
         </div>
     </div>
 
     <div class="panel panel-default">
         <div class="panel-heading"><strong>نمایش به مشتری — چه چیزهایی دیده شود</strong></div>
         <div class="panel-body">
-            <p class="text-muted">سه کلید جداگانه (پیش‌فرض: روشن). وقتی کلیدی خاموش است، آن بخش اصلاً برای مشتری رندر نمی‌شود — نه بخش، نه پوستهٔ خالی — و داده‌اش به ناحیهٔ کاربری نمی‌رود. این مقادیر ذخیرهٔ محلی ماژول‌اند و منبع نمایش به مشتری همین‌جاست.</p>
+            <p class="text-muted">سه کلید جداگانه (پیش‌فرض: روشن). وقتی کلیدی خاموش است، آن بخش اصلاً برای مشتری رندر نمی‌شود — نه بخش، نه پوستهٔ خالی — و داده‌اش به ناحیهٔ کاربری نمی‌رود. توجه: این کلیدها فقط رندر سمت ماژول را کنترل می‌کنند؛ پنل AutoDS هم گیت خودش را دارد (show_usage_graph) — اگر ادمین پنل نمودار مصرف را پنهان کرده باشد، مشتری آن را نمی‌بیند حتی اگر کلید اینجا روشن باشد.</p>
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages">
                 <input type="hidden" name="autods_save_visibility" value="1">
                 <label style="display: block;"><input type="checkbox" name="show_usage_graph" value="1" <?= AutodsModuleSettings::isShowUsageGraph() ? "checked" : "" ?>> نمودار مصرف برای مشتری نشان داده شود</label>
@@ -70,18 +57,28 @@ $packages = AutodsPackages::all();
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages" class="form-inline">
                 <input type="hidden" name="autods_save_package" value="1">
                 <input type="hidden" name="package_id" value="<?= $editPackage ? (int)$editPackage->id : 0 ?>">
-                <input type="text" name="name" class="form-control input-sm" placeholder="نام پکیج" value="<?= $editPackage ? htmlspecialchars($editPackage->name) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <input type="number" step="0.01" min="0.01" name="traffic_gb" class="form-control input-sm" placeholder="ترافیک (GB)" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->traffic_gb) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <input type="number" step="0.01" min="0" name="price" class="form-control input-sm" placeholder="قیمت پایه" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->price) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <label><input type="checkbox" name="active" value="1" <?= !$editPackage || $editPackage->active ? "checked" : "" ?> <?= $currency === null ? "disabled" : "" ?>> فعال</label>
-                <button type="submit" class="btn btn-primary btn-sm" <?= $currency === null ? "disabled" : "" ?>><?= $editPackage ? "ذخیرهٔ تغییرات" : "افزودن پکیج" ?></button>
+                <input type="text" name="name" class="form-control input-sm" placeholder="نام پکیج" value="<?= $editPackage ? htmlspecialchars($editPackage->name) : "" ?>" required>
+                <input type="number" step="0.01" min="0.01" name="traffic_gb" class="form-control input-sm" placeholder="ترافیک (GB)" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->traffic_gb) : "" ?>" required>
+                <input type="number" step="0.01" min="0" name="price" class="form-control input-sm" placeholder="قیمت پایه" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->price) : "" ?>" required>
+                <?php // Restructure 1.1.4 (G5): the expiry-policy control —
+                      // the save handler already read $_POST["expiry_policy"]
+                      // but the form never sent it, so every package got the
+                      // default "period". Current value selected in edit mode. ?>
+                <label>انقضا
+                    <select name="expiry_policy" class="form-control input-sm">
+                        <option value="period" <?= !$editPackage || ($editPackage->expiry_policy ?? "period") === "period" ? "selected" : "" ?>>تا پایان دورهٔ سرویس</option>
+                        <option value="none" <?= $editPackage && ($editPackage->expiry_policy ?? "period") === "none" ? "selected" : "" ?>>بدون انقضا</option>
+                    </select>
+                </label>
+                <label><input type="checkbox" name="active" value="1" <?= !$editPackage || $editPackage->active ? "checked" : "" ?>> فعال</label>
+                <button type="submit" class="btn btn-primary btn-sm"><?= $editPackage ? "ذخیرهٔ تغییرات" : "افزودن پکیج" ?></button>
                 <?php if ($editPackage): ?><a href="addonmodules.php?module=autods_addon&action=packages" class="btn btn-default btn-sm">انصراف</a><?php endif; ?>
             </form>
         </div>
     </div>
 
     <table class="table table-striped">
-        <thead><tr><th>شناسه</th><th>نام</th><th>ترافیک (GB)</th><th>قیمت پایه</th><th>مالیات (۱۰٪)</th><th>جمع</th><th>وضعیت</th><th></th></tr></thead>
+        <thead><tr><th>شناسه</th><th>نام</th><th>ترافیک (GB)</th><th>قیمت پایه</th><th>مالیات (۱۰٪)</th><th>جمع</th><th>انقضا</th><th>وضعیت</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($packages as $pkg): ?>
             <?php $bd = AutodsPackages::breakdown($pkg); ?>

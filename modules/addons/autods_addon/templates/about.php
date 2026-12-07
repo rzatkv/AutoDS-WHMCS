@@ -11,7 +11,7 @@
             // version.json (packaged next to the addon for a ZIP install;
             // the repo copy lives at modules/whmcs/version.json), with a
             // hardcoded fallback so the page never breaks.
-            $__autods_version = "1.1.2";
+            $__autods_version = "1.1.4";
             foreach ([__DIR__ . "/version.json", __DIR__ . "/../../version.json"] as $__vf) {
                 if (is_file($__vf)) {
                     $__vd = json_decode((string)file_get_contents($__vf), true);

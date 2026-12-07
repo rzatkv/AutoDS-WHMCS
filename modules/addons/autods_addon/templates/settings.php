@@ -38,8 +38,8 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
     <?php if (!$allSet): ?>
     <div class="alert alert-warning"><strong>اتصال API هنوز تنظیم نشده است.</strong>
         تا هر سه مقدار زیر تنظیم نشوند، ماژول نمی‌تواند API پنل را صدا بزند:
-        provisioning fails with a clear "missing key" message, the DailyCronJob hook logs-and-skips,
-        and the addon client / panel SSO are unavailable. Fill in the three fields and save.</div>
+        provisioning با پیام واضح «کلید نیست» ناموفق می‌شود، هوک DailyCronJob فقط لاگ می‌کند و رد می‌شود،
+        و کلاینت ادان / SSO پنل در دسترس نیستند. هر سه فیلد را پر کنید و ذخیره کنید.</div>
     <?php endif; ?>
 
     <div class="panel panel-default">
@@ -49,17 +49,17 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
                 <tbody>
                     <tr>
                         <td style="width: 180px;">آدرس پایهٔ API</td>
-                        <td><span class="label label-<?= $apiBaseUrl !== "" ? "success" : "default" ?>"><?= $apiBaseUrl !== "" ? "set" : "not set" ?></span></td>
+                        <td><span class="label label-<?= $apiBaseUrl !== "" ? "success" : "default" ?>"><?= $apiBaseUrl !== "" ? "تنظیم شده" : "تنظیم نشده" ?></span></td>
                         <td><?= $apiBaseUrl !== "" ? htmlspecialchars($apiBaseUrl) : "<span class=\"text-muted\">—</span>" ?></td>
                     </tr>
                     <tr>
                         <td>رمز API (HMAC)</td>
-                        <td><span class="label label-<?= $apiSecretSet ? "success" : "default" ?>"><?= $apiSecretSet ? "set" : "not set" ?></span></td>
-                        <td><?= $apiSecretSet ? "<span class=\"text-muted\">•••••••• — value never displayed</span>" : "<span class=\"text-muted\">—</span>" ?></td>
+                        <td><span class="label label-<?= $apiSecretSet ? "success" : "default" ?>"><?= $apiSecretSet ? "تنظیم شده" : "تنظیم نشده" ?></span></td>
+                        <td><?= $apiSecretSet ? "<span class=\"text-muted\">•••••••• — مقدار هرگز نمایش داده نمی‌شود</span>" : "<span class=\"text-muted\">—</span>" ?></td>
                     </tr>
                     <tr>
                         <td>API key id</td>
-                        <td><span class="label label-<?= $apiKeyId !== "" ? "success" : "default" ?>"><?= $apiKeyId !== "" ? "set" : "not set" ?></span></td>
+                        <td><span class="label label-<?= $apiKeyId !== "" ? "success" : "default" ?>"><?= $apiKeyId !== "" ? "تنظیم شده" : "تنظیم نشده" ?></span></td>
                         <td><?= $apiKeyId !== "" ? htmlspecialchars($apiKeyId) : "<span class=\"text-muted\">—</span>" ?></td>
                     </tr>
                 </tbody>

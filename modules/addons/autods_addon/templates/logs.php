@@ -59,7 +59,7 @@ $categoryColors = [
     </form>
 
     <?php if ($rows === []): ?>
-        <div class="autods-empty">رکوردی نیست<?= $activeCategory !== "" ? " in category “" . htmlspecialchars($activeCategory) . "”" : "" ?><?= $search !== "" ? " matching “" . htmlspecialchars($search) . "”" : "" ?>.</div>
+        <div class="autods-empty">رکوردی نیست<?= $activeCategory !== "" ? " در دستهٔ «" . htmlspecialchars($activeCategory) . "»" : "" ?><?= $search !== "" ? " مطابق «" . htmlspecialchars($search) . "»" : "" ?>.</div>
     <?php else: ?>
     <div class="autods-log-list">
         <?php foreach ($rows as $row): ?>

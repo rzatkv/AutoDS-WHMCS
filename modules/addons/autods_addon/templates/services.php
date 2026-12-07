@@ -23,9 +23,12 @@ AutodsServiceRecords::ensureTable();
 $editId = (int)($_GET["edit"] ?? 0);
 $records = AutodsServiceRecords::all();
 $editRecord = $editId > 0 ? AutodsServiceRecords::getByWhmcsServiceId($editId) : null;
-// Round 3 (2026-12-01): panel-backed option lists — service groups,
-// devices + interfaces — cached for an hour, with a manual-field
-// fallback when the panel is unreachable (see AutodsPanelLists).
+// Round 3 (2026-12-01): panel-backed option lists — devices +
+// interfaces — cached for an hour, with a manual-field fallback when
+// the panel is unreachable (see AutodsPanelLists). The service-group
+// list is fetched only to know whether the panel answers (the group
+// itself is NOT selectable here anymore — restructure 1.1.4, G15: it
+// comes from the WHMCS product group and stays in sync with it).
 // The remaining-traffic columns below read the same panel numbers
 // the panel popup shows (GET /whmcs/services/<id>/usage); the panel
 // is the source of truth — no remaining math is done here.
@@ -33,9 +36,9 @@ $panelClient = autods_addon_client();
 $panelGroups = AutodsPanelLists::serviceGroups($panelClient);
 $panelDevices = AutodsPanelLists::devices($panelClient);
 $panelListsNote = $panelClient === null
-    ? "Panel not configured — service fields are manual text until a panel server is set up."
+    ? "پنل پیکربندی نشده است — فیلدهای سرویس تا زمان تنظیم سرور پنل، دستی وارد می‌شوند."
     : (($panelGroups === [] && $panelDevices === [])
-        ? "Panel unreachable and no cached lists — service fields are manual text; they refresh automatically when the panel answers."
+        ? "پنل در دسترس نیست و لیست ذخیره‌شده‌ای هم نیست — فیلدهای سرویس دستی وارد می‌شوند؛ وقتی پنل پاسخ بدهد خودکار تازه می‌شوند."
         : "");
 ?>
 <div class="autods-services">
@@ -44,19 +47,14 @@ $panelListsNote = $panelClient === null
 
     <form method="post" action="addonmodules.php?module=autods_addon&action=services" class="form-inline" style="margin-bottom: 14px;">
         <input type="hidden" name="autods_create_record" value="1">
-        <input type="number" name="whmcs_service_id" class="form-control input-sm" placeholder="WHMCS service ID" required>
-        <input type="number" name="whmcs_client_id" class="form-control input-sm" placeholder="WHMCS client ID" required>
-        <input type="text" name="package" class="form-control input-sm" placeholder="Package (optional)">
-        <?php if ($panelGroups !== []): ?>
-        <select name="service_group_id" class="form-control input-sm" title="گروه سرویس (پنل)">
-            <option value="">گروه سرویس (اختیاری)</option>
-            <?php foreach ($panelGroups as $group): ?>
-            <option value="<?= (int)$group["id"] ?>"><?= htmlspecialchars((string)($group["name"] ?? "")) ?><?= isset($group["traffic_basis"]) ? " — " . htmlspecialchars((string)$group["traffic_basis"]) : "" ?></option>
-            <?php endforeach; ?>
-        </select>
-        <?php endif; ?>
+        <input type="number" name="whmcs_service_id" class="form-control input-sm" placeholder="شناسهٔ سرویس WHMCS" required>
+        <input type="number" name="whmcs_client_id" class="form-control input-sm" placeholder="شناسهٔ مشتری WHMCS" required>
+        <input type="text" name="package" class="form-control input-sm" placeholder="پکیج (اختیاری)">
         <button type="submit" class="btn btn-default btn-sm">ثبت رکورد</button>
     </form>
+    <?php // Restructure 1.1.4 (G15): no group dropdown here — the group
+          // comes from the WHMCS product group and is synced to the panel
+          // on creation (WHMCS wins). ?>
 
     <table class="table table-striped">
         <thead><tr>
@@ -72,7 +70,7 @@ $panelListsNote = $panelClient === null
                 <td><?= (int)$row->whmcs_service_id ?></td>
                 <td><?= (int)$row->whmcs_client_id ?></td>
                 <td><?= htmlspecialchars($row->package) ?></td>
-                <td><span class="label label-<?= ["active" => "success", "activating" => "warning", "limited" => "danger", "not_renewed" => "warning", "inactive" => "default"][$row->status] ?? "default" ?>"><?= htmlspecialchars($row->status) ?></span></td>
+                <td><span class="label label-<?= ["active" => "success", "activating" => "warning", "limited" => "danger", "not_renewed" => "warning", "inactive" => "default"][$row->status] ?? "default" ?>"><?= htmlspecialchars(AutodsStatusLabels::label((string)$row->status, "fa")) ?></span></td>
                 <td><?= htmlspecialchars($row->interface_name ?: "—") ?></td>
                 <td><?= htmlspecialchars($row->router_device ?: "—") ?></td>
                 <td><?= htmlspecialchars($row->ip_range ?: "—") ?></td>
@@ -83,7 +81,7 @@ $panelListsNote = $panelClient === null
                 <td><?= $usage !== null ? htmlspecialchars((string)($usage["quotaGb"] ?? "—")) : "—" ?></td>
                 <td><?= $usage !== null ? htmlspecialchars((string)($usage["usedGb"] ?? "—")) : "—" ?></td>
                 <td><?= $usage !== null ? htmlspecialchars((string)($usage["remainingGb"] ?? "—")) : "—" ?></td>
-                <td><?= $usage !== null ? htmlspecialchars(AutodsPanelLists::basisLabel(is_array($usage["traffic_basis"] ?? null) ? $usage["traffic_basis"] : null)) : "—" ?></td>
+                <td><?= $usage !== null ? htmlspecialchars(AutodsPanelLists::basisLabelFa(is_array($usage["traffic_basis"] ?? null) ? $usage["traffic_basis"] : null)) : "—" ?></td>
                 <td><a href="addonmodules.php?module=autods_addon&action=services&edit=<?= (int)$row->whmcs_service_id ?>" class="btn btn-default btn-xs">ویرایش</a></td>
             </tr>
         <?php endforeach; ?>
@@ -119,7 +117,7 @@ $panelListsNote = $panelClient === null
                             <?php endif; ?>
                         </select>
                         <?php else: ?>
-                        <input type="text" name="interface_name" class="form-control" value="<?= htmlspecialchars($editRecord->interface_name) ?>" placeholder="e.g. GigabitEthernet0/0/1">
+                        <input type="text" name="interface_name" class="form-control" value="<?= htmlspecialchars($editRecord->interface_name) ?>" placeholder="مثلاً GigabitEthernet0/0/1">
                         <?php endif; ?></div>
                     <div class="col-md-4"><label>دستگاه روتر</label>
                         <?php if ($panelDevices !== []): ?>
@@ -133,25 +131,30 @@ $panelListsNote = $panelClient === null
                             <?php endif; ?>
                         </select>
                         <?php else: ?>
-                        <input type="text" name="router_device" class="form-control" value="<?= htmlspecialchars($editRecord->router_device) ?>" placeholder="e.g. Cisco 7606">
+                        <input type="text" name="router_device" class="form-control" value="<?= htmlspecialchars($editRecord->router_device) ?>" placeholder="مثلاً Cisco 7606">
                         <?php endif; ?></div>
                     <div class="col-md-4"><label>بازهٔ IP</label>
-                        <input type="text" name="ip_range" class="form-control" value="<?= htmlspecialchars($editRecord->ip_range) ?>" placeholder="e.g. 192.0.2.0/28"></div>
+                        <input type="text" name="ip_range" class="form-control" value="<?= htmlspecialchars($editRecord->ip_range) ?>" placeholder="مثلاً 192.0.2.0/28"></div>
                 </div>
                 <div class="row" style="margin-top: 10px;">
-                    <div class="col-md-4"><label>گروه سرویس (پنل)</label>
-                        <?php if ($panelGroups !== []): ?>
-                        <select name="service_group_id" class="form-control">
-                            <option value="">— بدون گروه</option>
-                            <?php foreach ($panelGroups as $group): ?>
-                            <option value="<?= (int)$group["id"] ?>" <?= (int)($editRecord->service_group_id ?? 0) === (int)$group["id"] ? "selected" : "" ?>><?= htmlspecialchars((string)($group["name"] ?? "")) ?><?= isset($group["traffic_basis"]) ? " — " . htmlspecialchars((string)$group["traffic_basis"]) : "" ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <p class="help-block">برای آبشار مبنای محاسبهٔ مصرف پنل استفاده می‌شود (download / upload / both). The group is pushed to the panel on save.</p>
-                        <?php else: ?>
-                        <input type="number" min="0" name="service_group_id" class="form-control" value="<?= (int)($editRecord->service_group_id ?? 0) ?: "" ?>" placeholder="Panel group ID">
-                        <p class="help-block">پنل در دسترس نیست — شناسهٔ گروه سرویس را دستی وارد کنید (<?= htmlspecialchars((string)($editRecord->service_group_name ?? "")) ?: "بدون گروه" ?>).</p>
-                        <?php endif; ?></div>
+                    <div class="col-md-4"><label>گروه سرویس (از WHMCS)</label>
+                        <?php $whmcsGroup = AutodsPanelLists::whmcsProductGroupName((int)$editRecord->whmcs_service_id); ?>
+                        <p class="form-control-static"><strong><?= $whmcsGroup !== null ? htmlspecialchars($whmcsGroup) : "—" ?></strong></p>
+                        <p class="help-block">گروه از گروه محصول WHMCS می‌آید و در پنل همگام می‌شود؛ اینجا قابل تغییر نیست — برای تغییر گروه، گروه محصول را در WHMCS عوض کنید.<?php if (!empty($editRecord->service_group_name) && $editRecord->service_group_name !== $whmcsGroup): ?> گروه ذخیره‌شده در پنل: <?= htmlspecialchars((string)$editRecord->service_group_name) ?> — با ذخیرهٔ این رکورد همگام می‌شود.<?php endif; ?></p>
+                    </div>
+                    <?php // Restructure 1.1.4 (G3): the per-service fields. ?>
+                    <div class="col-md-4"><label>iLO IP</label>
+                        <input type="text" name="ilo_ip" class="form-control" value="<?= htmlspecialchars((string)($editRecord->ilo_ip ?? "")) ?>" placeholder="مثلاً 172.16.100.2"></div>
+                    <div class="col-md-4"><label>مدل سرور</label>
+                        <input type="text" name="server_model" class="form-control" value="<?= htmlspecialchars((string)($editRecord->server_model ?? "")) ?>" placeholder="مثلاً HP DL360 Gen8"></div>
+                </div>
+                <div class="row" style="margin-top: 10px;">
+                    <div class="col-md-4"><label>RAM سرور (GB)</label>
+                        <input type="number" step="0.01" min="0" name="server_ram_gb" class="form-control" value="<?= $editRecord->server_ram_gb !== null ? htmlspecialchars((string)$editRecord->server_ram_gb) : "" ?>" placeholder="مثلاً 128"></div>
+                    <div class="col-md-4"><label>هارد سرور (GB)</label>
+                        <input type="number" step="0.01" min="0" name="server_disk_gb" class="form-control" value="<?= $editRecord->server_disk_gb !== null ? htmlspecialchars((string)$editRecord->server_disk_gb) : "" ?>" placeholder="مثلاً 1000"></div>
+                    <div class="col-md-4"><label>CPU سرور (تعداد هسته)</label>
+                        <input type="number" step="1" min="0" name="server_cpu" class="form-control" value="<?= $editRecord->server_cpu !== null ? htmlspecialchars((string)$editRecord->server_cpu) : "" ?>" placeholder="مثلاً 8"></div>
                 </div>
                 <div class="row" style="margin-top: 10px;">
                     <div class="col-md-4"><label>نوع اینترفیس</label>
@@ -162,7 +165,7 @@ $panelListsNote = $panelClient === null
                             <?php endforeach; ?>
                         </select></div>
                     <div class="col-md-4"><label>Shape — پهنای‌باند (Mbps)</label>
-                        <input type="number" step="0.01" min="0" name="shaped_bandwidth_mbps" class="form-control" value="<?= $editRecord->shaped_bandwidth_mbps !== null ? htmlspecialchars((string)$editRecord->shaped_bandwidth_mbps) : "" ?>" placeholder="e.g. 100"></div>
+                        <input type="number" step="0.01" min="0" name="shaped_bandwidth_mbps" class="form-control" value="<?= $editRecord->shaped_bandwidth_mbps !== null ? htmlspecialchars((string)$editRecord->shaped_bandwidth_mbps) : "" ?>" placeholder="مثلاً 100"></div>
                     <div class="col-md-4"><label>Shape — نوع (service-policy)</label>
                         <select name="shape_type" class="form-control">
                             <option value="">—</option>
@@ -175,16 +178,16 @@ $panelListsNote = $panelClient === null
                     <div class="col-md-4"><label>وضعیت</label>
                         <select name="status" class="form-control">
                             <?php foreach (AutodsServiceRecords::STATUSES as $st): ?>
-                            <option value="<?= $st ?>" <?= $editRecord->status === $st ? "selected" : "" ?>><?= $st ?> — <?= AutodsStatusLabels::label($st, "fa") ?> / <?= AutodsStatusLabels::label($st, "en") ?></option>
+                            <option value="<?= $st ?>" <?= $editRecord->status === $st ? "selected" : "" ?>><?= AutodsStatusLabels::label($st, "fa") ?></option>
                             <?php endforeach; ?>
                         </select></div>
                 </div>
                 <div class="row" style="margin-top: 10px;">
                     <div class="col-md-8"><label>دلیل توقیف (فقط ادمین)</label>
-                        <textarea name="seized_reason" class="form-control" rows="2" maxlength="500" placeholder="e.g. Court order 123 — traffic seized"><?= htmlspecialchars((string)($editRecord->seized_reason ?? "")) ?></textarea>
+                        <textarea name="seized_reason" class="form-control" rows="2" maxlength="500" placeholder="مثلاً دستور قضایی ۱۲۳ — ترافیک توقیف شده"><?= htmlspecialchars((string)($editRecord->seized_reason ?? "")) ?></textarea>
                         <p class="help-block">فقط در همین صفحهٔ ادمین — هرگز به مشتری نشان داده نمی‌شود. همان دلیلی که در پنل AutoDS هنگام توقیف سرویس ثبت شده است؛ خالی بگذارید تا پاک شود.</p></div>
                 </div>
-                <p class="text-muted" style="margin-top: 10px;">ذخیرهٔ مقدار Shape بررسی می‌کند آیا محدودیت روی دستگاه پیکربندی شده است on the router/switch and applies it when it is not (logged under category “shape”).</p>
+                <p class="text-muted" style="margin-top: 10px;">ذخیرهٔ مقدار Shape بررسی می‌کند آیا محدودیت روی دستگاه (روتر/سوئیچ) پیکربندی شده است و در صورت نبود، آن را اعمال می‌کند (در لاگ‌ها با دستهٔ «shape» ثبت می‌شود).</p>
                 <button type="submit" class="btn btn-primary">ذخیرهٔ رکورد سرویس</button>
                 <a href="addonmodules.php?module=autods_addon&action=services" class="btn btn-default">انصراف</a>
             </form>

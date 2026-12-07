@@ -5,18 +5,18 @@
  * when the admin iframe template exists in this copy.
  */
 $autods_nav = [
-    "queue" => "Queue",
-    "services" => "Services",
-    "packages" => "Packages",
-    "logs" => "Logs",
-    "webhooks" => "Webhooks",
-    "settings" => "Settings",
+    "queue" => "صف خروجی",
+    "services" => "سرویس‌ها",
+    "packages" => "پکیج‌ها",
+    "logs" => "لاگ‌ها",
+    "webhooks" => "وب‌هوک‌ها",
+    "settings" => "تنظیمات",
 ];
 if (file_exists(__DIR__ . "/panel.php")) {
-    $autods_nav["panel"] = "Panel";
+    $autods_nav["panel"] = "پنل";
 }
-$autods_nav["help"] = "Help";
-$autods_nav["about"] = "About";
+$autods_nav["help"] = "راهنما";
+$autods_nav["about"] = "درباره";
 ?>
 <?php if (!empty($autods_notice)): ?>
 <div class="alert alert-info autods-notice"><?= htmlspecialchars($autods_notice) ?></div>

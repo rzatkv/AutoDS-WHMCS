@@ -20,6 +20,7 @@ require_once __DIR__ . "/lib/TrafficRecords.php";
 require_once __DIR__ . "/lib/WebhookReceiver.php";
 require_once __DIR__ . "/lib/WebhookSender.php";
 require_once __DIR__ . "/lib/FieldMap.php";
+require_once __DIR__ . "/lib/PanelLists.php";
 
 add_hook("AfterModuleCreate", 1, function (array $params) {
     AutodsOutbox::enqueue("create", (int)$params["serviceid"], AutodsMapper::payloadFor("create", $params));
@@ -43,6 +44,14 @@ add_hook("AfterModuleCreate", 1, function (array $params) {
             "Service record created: " . ($record ? $record->autods_service_id : "?")
             . ($mapped ? " — mapped fields: " . implode(",", array_keys($mapped)) : ""),
             (int)$params["serviceid"]);
+        // Restructure 1.1.4 (G15): keep the panel's service group in sync
+        // with the WHMCS product group (WHMCS wins). Best-effort — a
+        // group-sync failure must never break creation.
+        $groupNotice = AutodsPanelLists::syncGroupFromWhmcs((int)$params["serviceid"]);
+        if ($groupNotice !== "") {
+            AutodsModuleLog::log("errors", "Service-group sync notice: " . $groupNotice,
+                (int)$params["serviceid"]);
+        }
         // Brief §9.17b: WHMCS -> AutoDS event push (never breaks creation).
         try {
             AutodsWebhookSender::send("service_purchased", (int)$params["serviceid"],
@@ -174,13 +183,18 @@ add_hook("ServiceEdit", 1, function (array $params) {
             if (!is_array($opt)) {
                 continue;
             }
-            if ((string)($opt["option"] ?? "") === "Monthly Quota (GB)") {
+            // Restructure 1.1.4 (G4): the quota option's name is Persian
+            // ("سهمیه ماهانه ترافیک (GB)") since Hermes's rename; the
+            // English name is kept as a legacy fallback for products
+            // created under module <= 1.1.3.
+            $optName = (string)($opt["option"] ?? "");
+            if ($optName === "سهمیه ماهانه ترافیک (GB)" || $optName === "Monthly Quota (GB)") {
                 $quotaGb = (int)($opt["value"] ?? 0);
                 break;
             }
         }
         if ($quotaGb === null || $quotaGb <= 0) {
-            logModuleCall("autods_traffic", "ServiceEdit", ["serviceid" => $serviceId], "Monthly Quota (GB) config option missing or zero — change_package not enqueued");
+            logModuleCall("autods_traffic", "ServiceEdit", ["serviceid" => $serviceId], "Monthly Quota config option missing or zero — change_package not enqueued");
             return;
         }
         $payload = [
@@ -192,6 +206,13 @@ add_hook("ServiceEdit", 1, function (array $params) {
             "whmcs_status" => AutodsMapper::status((string)($product["status"] ?? "")),
         ];
         AutodsOutbox::enqueue("change_package", $serviceId, $payload);
+        // Restructure 1.1.4 (G15): the product may have moved to another
+        // WHMCS product group — re-sync the panel's service group
+        // (WHMCS wins). Best-effort.
+        $groupNotice = AutodsPanelLists::syncGroupFromWhmcs($serviceId);
+        if ($groupNotice !== "") {
+            logModuleCall("autods_traffic", "ServiceEdit", ["serviceid" => $serviceId], "Service-group sync notice: " . $groupNotice);
+        }
     } catch (\Throwable $e) {
         logModuleCall("autods_traffic", "ServiceEdit", ["serviceid" => $serviceId], Redact::text($e->getMessage()));
     }

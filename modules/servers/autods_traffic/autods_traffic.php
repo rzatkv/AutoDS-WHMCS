@@ -15,15 +15,23 @@
  *    local outbox (lib/Outbox.php) for later flush by the daily cron hook.
  *  - Service records (lib/ServiceRecords.php): every bought service gets an
  *    ADS-SRV-YYYY-NNNNNN id in mod_autods_service_records; the admin fills
- *    interface/router/Shape/IP-range/interface-type there. Shape is checked
- *    on the device and applied when missing (lib/ShapeCheck.php) and is
- *    NEVER shown to clients. Traffic purchases are wallet-only with an
- *    explicit confirmation (lib/WalletPurchase.php); packages, 10% VAT and
- *    the admin-chosen currency live in lib/Packages.php / ModuleSettings.php.
+ *    Shape / IP address / interface / interface mode / iLO IP / server
+ *    model / RAM / hard / CPU there (or maps them from WHMCS custom fields
+ *    in the field-mapping settings). Shape is checked on the device and
+ *    applied when missing (lib/ShapeCheck.php) and is NEVER shown to
+ *    clients. Traffic purchases are wallet-only with an explicit
+ *    confirmation (lib/WalletPurchase.php); packages and 10% VAT live in
+ *    lib/Packages.php, priced in the WHMCS system currency.
  *  - CREATE IS IDENTIFIER-ONLY (owner rule, 2026-11-29): CreateAccount sends
- *    only whmcs_service_id, whmcs_client_id and the display name. No quota,
- *    interface, VLAN, IP range, NfSen source or hardware data at create time;
- *    the admin fills those in later in the AutoDS panel (see lib/Mapper.php).
+ *    only whmcs_service_id, whmcs_client_id and the display name. No quota
+ *    and no per-service details at create time — the backend creates the
+ *    service with a 1-byte placeholder quota and the admin sets the real
+ *    quota in the panel (or it arrives via ChangePackage / "Sync now",
+ *    which send the product's Monthly Quota). The per-service fields are
+ *    filled later in the addon Services tab or via field mapping (see
+ *    lib/Mapper.php). The product group is WHMCS's own native product
+ *    group; the panel's service group is kept in sync with it (WHMCS
+ *    wins) — see lib/PanelLists.php.
  *  - SSO / IFRAME UI: the client area embeds the AutoDS panel in an iframe
  *    (templates/panel.tpl) with a signed 5-minute token (lib/SsoToken.php);
  *    the native WHMCS SSO buttons redirect to the same signed panel URL.
@@ -59,13 +67,30 @@ function autods_traffic_MetaData()
         "RequiresServer" => true,
         "DefaultNonSSLPort" => 80,
         "DefaultSSLPort" => 443,
-        "ServiceSingleSignOnLabel" => "Login to AutoDS",
-        "AdminSingleSignOnLabel" => "Login to AutoDS as Admin",
+        "ServiceSingleSignOnLabel" => "ورود به AutoDS",
+        "AdminSingleSignOnLabel" => "ورود به AutoDS به‌عنوان ادمین",
     ];
 }
 
 /**
- * Product configuration options (max 24, types supported by WHMCS).
+ * Product configuration options.
+ *
+ * Restructure 1.1.4 (user decision, 2026-12-07): the module settings of a
+ * product contain ONLY the default monthly traffic quota. The product
+ * GROUP is WHMCS's own native product group (the dropdown on the product
+ * edit page, tblproducts.gid) — the module adds no group field, and the
+ * panel's service group is kept in sync with it (WHMCS wins). The
+ * per-service fields (Shape, IP Address, Interface, Interface Mode, iLO
+ * IP, Server Model, Server Ram, Server Hard, Server CPU) are NOT product
+ * options: they are separate for every purchased service, filled by the
+ * admin in the addon Services tab (or mapped from WHMCS custom fields
+ * in the field-mapping settings).
+ *
+ * Removed in 1.1.4 (were product options in <= 1.1.3, all dead — the
+ * backend never read them): Panel URL, NfSen Source, IP Range, Physical
+ * Interface, VLAN ID, Server Model, CPU Cores, RAM (GB), Disk (GB),
+ * iLO IP. Monthly Quota stays FIRST so configoption1 references
+ * (Mapper change_package, CreateAccount package fallback) are unchanged.
  */
 function autods_traffic_ConfigOptions()
 {
@@ -75,74 +100,6 @@ function autods_traffic_ConfigOptions()
             "Size" => "10",
             "Default" => "100",
             "Description" => "سهمیه ترافیک ماهانه محصول به گیگابایت — پیش‌فرض هر سرویس؛ برای هر سرویس خریداری‌شده در تب سرویس‌های ادان جداگانه مدیریت می‌شود",
-        ],
-        "اینترفیس فیزیکی (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "30",
-            "Default" => "",
-            "Description" => "اینترفیس فیزیکی روتر، مثل GigabitEthernet0/0/1 — اختیاری؛ هر سرویس جداگانه در تب سرویس‌های ادان قابل ویرایش است",
-        ],
-        "VLAN ID (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "6",
-            "Default" => "",
-            "Description" => "شناسه VLAN مشتری — اختیاری؛ برای هر سرویس جداگانه هم قابل ثبت است",
-        ],
-        "بازهٔ IP (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "30",
-            "Default" => "",
-            "Description" => "بازهٔ IP اختصاص‌یافته (CIDR) — اختیاری؛ برای هر سرویس خریداری‌شده جداگانه تنظیم می‌شود",
-        ],
-        "منبع NfSen (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "30",
-            "Default" => "",
-            "Description" => "منبع NfSen برای محاسبهٔ مصرف ترافیک — اختیاری؛ اگر خالی باشد ادمین بعداً در پنل وارد می‌کند",
-        ],
-        "مدل سرور (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "40",
-            "Default" => "",
-            "Description" => "مدل سرور فیزیکی — اختیاری؛ هر سرویس جداگانه هم قابل ثبت است",
-        ],
-        "هستهٔ CPU (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "6",
-            "Default" => "",
-            "Description" => "تعداد هسته‌های CPU اختصاصی — اختیاری",
-        ],
-        "RAM (GB) (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "6",
-            "Default" => "",
-            "Description" => "حجم RAM اختصاصی به گیگابایت — اختیاری",
-        ],
-        "دیسک (GB) (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "8",
-            "Default" => "",
-            "Description" => "حجم دیسک/Storage اختصاصی به گیگابایت — اختیاری",
-        ],
-        "IP iLO (پیش‌فرض محصول)" => [
-            "Type" => "text",
-            "Size" => "20",
-            "Default" => "",
-            "Description" => "آدرس iLO — فقط سمت سرور ذخیره می‌شود و هرگز به مشتری نشان داده نمی‌شود",
-        ],
-        // Appended last on purpose: the existing options keep their
-        // configoptionN positions (Mapper relies on configoption1).
-        // Panel URL is the AutoDS frontend base URL used for the iframe +
-        // SSO links, e.g. https://panel.example.com (no trailing slash, no
-        // #/services part). When empty, the URL is derived from the server
-        // record (scheme + hostname + port). The ConfigOptions above
-        // (quota/interface/VLAN/...) are product metadata only — they are
-        // NOT applied at create time (identifier-only creation rule).
-        "Panel URL (دامنهٔ پنل AutoDS)" => [
-            "Type" => "text",
-            "Size" => "60",
-            "Default" => "",
-            "Description" => "آدرس پایهٔ پنل AutoDS برای iframe و SSO ناحیهٔ کاربری و ادمین (مثل https://panel.example.com) — خالی بگذارید تا از hostname سرور ساخته شود",
         ],
     ];
 }
@@ -201,9 +158,10 @@ function autods_traffic_run_action(string $action, array $params): string
 /**
  * CreateAccount is IDENTIFIER-ONLY (owner rule, 2026-11-29): only
  * whmcs_service_id, whmcs_client_id and the display name are sent
- * (see AutodsMapper::payloadFor "create"). No quota/interface/VLAN/IP
- * range/NfSen/hardware provisioning happens here — the admin completes
- * the service later in the AutoDS panel.
+ * (see AutodsMapper::payloadFor "create"). No quota and no per-service
+ * details are sent at create time — the admin completes the service
+ * later in the addon Services tab (or the AutoDS panel), and the quota
+ * arrives via ChangePackage / "Sync now".
  */
 function autods_traffic_CreateAccount(array $params): string
 {
@@ -221,6 +179,14 @@ function autods_traffic_CreateAccount(array $params): string
             AutodsModuleLog::log("actions",
                 "Service record created: " . ($record ? $record->autods_service_id : "?"),
                 (int)($params["serviceid"] ?? 0), (int)($params["userid"] ?? 0));
+            // Restructure 1.1.4 (G15): keep the panel's service group in
+            // sync with the WHMCS product group (WHMCS wins). Best-effort
+            // — a group-sync failure must never fail the creation.
+            $groupNotice = AutodsPanelLists::syncGroupFromWhmcs((int)($params["serviceid"] ?? 0));
+            if ($groupNotice !== "") {
+                AutodsModuleLog::log("errors", "Service-group sync notice: " . $groupNotice,
+                    (int)($params["serviceid"] ?? 0), (int)($params["userid"] ?? 0));
+            }
         } catch (\Throwable $e) {
             AutodsModuleLog::log("errors", "Service record creation failed",
                 (int)($params["serviceid"] ?? 0), (int)($params["userid"] ?? 0),
@@ -280,18 +246,27 @@ function autods_traffic_TestConnection(array $params): array
 function autods_traffic_AdminCustomButtonArray(): array
 {
     return [
-        "Sync now" => "syncNow",
-        "Reset monthly quota" => "resetMonthlyQuota",
-        "Dry-run preview" => "dryRunPreview",
-        "Retry queue item" => "retryQueue",
-        "Check & apply Shape" => "shapeCheckApply",
+        "همگام‌سازی" => "syncNow",
+        "بازنشانی سهمیهٔ ماهانه" => "resetMonthlyQuota",
+        "پیش‌نمایش آزمایشی" => "dryRunPreview",
+        "تلاش دوبارهٔ صف" => "retryQueue",
+        "بررسی و اعمال Shape" => "shapeCheckApply",
         "راه اندازی سرویس" => "provisionService",
     ];
 }
 
 function autods_traffic_syncNow(array $params): string
 {
-    return autods_traffic_run_action("sync", $params);
+    $result = autods_traffic_run_action("sync", $params);
+    if ($result === "success") {
+        // Restructure 1.1.4 (G15): a manual sync re-syncs the group too —
+        // if the product's WHMCS group changed, the panel follows.
+        $groupNotice = AutodsPanelLists::syncGroupFromWhmcs((int)($params["serviceid"] ?? 0));
+        if ($groupNotice !== "") {
+            return "success (همگام‌سازی گروه: " . $groupNotice . ")";
+        }
+    }
+    return $result;
 }
 
 function autods_traffic_resetMonthlyQuota(array $params): string
@@ -327,17 +302,25 @@ function autods_traffic_shapeCheckApply(array $params): string
     $serviceId = (int)($params["serviceid"] ?? 0);
     $record = AutodsServiceRecords::getByWhmcsServiceId($serviceId);
     if (!$record || $record->shaped_bandwidth_mbps === null || (float)$record->shaped_bandwidth_mbps <= 0) {
-        return "No Shape limit is set for this service — fill the Shape box (bandwidth + type input|output) on the addon Services page first.";
+        return "برای این سرویس محدودیت Shape ثبت نشده است — ابتدا در تب سرویس‌های ادان، فیلد Shape (پهنای باند + نوع ورودی|خروجی) را پر کنید.";
     }
     try {
         $client = autods_traffic_client($params);
     } catch (\Throwable $e) {
         $client = null;
     }
-    $result = AutodsShape::checkAndApply(
-        $client, $serviceId, (int)($params["userid"] ?? 0),
-        (float)$record->shaped_bandwidth_mbps, (string)($record->shape_type ?? "")
-    );
+    // Restructure 1.1.4 (G2): checkAndApply THROWS AutodsApiException on
+    // non-501 HTTP errors (404/401/429) — this caller previously had no
+    // try/catch, so a transient API error fataled the admin button page.
+    // A thrown error must surface as a plain message, never a fatal.
+    try {
+        $result = AutodsShape::checkAndApply(
+            $client, $serviceId, (int)($params["userid"] ?? 0),
+            (float)$record->shaped_bandwidth_mbps, (string)($record->shape_type ?? "")
+        );
+    } catch (\Throwable $e) {
+        return "بررسی Shape ناموفق بود: " . Redact::text($e->getMessage());
+    }
     // "unavailable" (backend HTTP 501 — no real device check) must
     // surface its message like "failed": returning "success" here
     // would tell WHMCS the Shape limit was applied when it was not.
@@ -362,7 +345,7 @@ function autods_traffic_provisionService(array $params): string
     $serviceId = (int)($params["serviceid"] ?? 0);
     $record = AutodsServiceRecords::getByWhmcsServiceId($serviceId);
     if (!$record) {
-        return "No AutoDS service record for this service — save the service record first.";
+        return "برای این سرویس رکورد AutoDS وجود ندارد — اول رکورد سرویس را ذخیره کنید.";
     }
     try {
         $client = autods_traffic_client($params);
@@ -385,11 +368,11 @@ function autods_traffic_provisionService(array $params): string
         return Redact::text($e->getMessage());
     }
     if (!($result["provisioned"] ?? false)) {
-        return "Provisioning failed — AutoDS did not mark the service provisioned.";
+        return "راه‌اندازی ناموفق بود — AutoDS سرویس را به‌عنوان راه‌اندازی‌شده علامت نزد.";
     }
     return ($result["shell_executed"] ?? false)
         ? "success"
-        : "success (provisioned without running a shell — no Shape limit is set)";
+        : "success (راه‌اندازی شد بدون اجرای شل — محدودیت Shape تنظیم نشده است)";
 }
 
 /**
@@ -398,7 +381,7 @@ function autods_traffic_provisionService(array $params): string
 function autods_traffic_ClientAreaCustomButtonArray(): array
 {
     return [
-        "Refresh usage" => "clientRefreshUsage",
+        "به‌روزرسانی مصرف" => "clientRefreshUsage",
     ];
 }
 
@@ -596,7 +579,6 @@ function autods_traffic_native_client_area(array $params): array
                 "autodsServiceId" => $record ? $record->autods_service_id : "",
                 "status" => $status,
                 "statusLabelFa" => AutodsStatusLabels::label($status, "fa"),
-                "statusLabelEn" => AutodsStatusLabels::label($status, "en"),
                 "periodStart" => $usage["periodStart"] ?? null,
                 "periodEnd" => $usage["periodEnd"] ?? null,
                 "quotaGb" => $usage["quotaGb"] ?? 0,
@@ -604,8 +586,8 @@ function autods_traffic_native_client_area(array $params): array
                 "remainingGb" => $usage["remainingGb"] ?? 0,
                 // Round 3 (2026-12-01): which basis the numbers above
                 // were calculated on — the same basis the panel popup
-                // shows (resolved cascade).
-                "trafficBasisLabel" => AutodsPanelLists::basisLabelFaEn(
+                // shows (resolved cascade). Persian-only (1.1.4, G1).
+                "trafficBasisLabel" => AutodsPanelLists::basisLabelFa(
                     is_array($usage["traffic_basis"] ?? null) ? $usage["traffic_basis"] : null),
                 "usedPercent" => $usage["usedPercent"] ?? 0,
                 "lastUpdated" => $usage["lastUpdated"] ?? null,
@@ -740,6 +722,14 @@ function autods_traffic_AdminServicesTabFields(array $params): array
             ? ((float)$record->shaped_bandwidth_mbps . " Mbps (" . ($record->shape_type ?? "-") . ")") : "-",
         "IP range" => ($record && $record->ip_range !== "") ? $record->ip_range : "-",
         "Interface type" => ($record && $record->interface_type !== "") ? $record->interface_type : "-",
+        // Restructure 1.1.4 (G3): the per-service fields, filled by the
+        // admin in the addon Services tab (or mapped from WHMCS custom
+        // fields). iLO IP is admin-only, never shown to clients.
+        "iLO IP" => ($record && $record->ilo_ip !== "") ? $record->ilo_ip : "-",
+        "Server model" => ($record && $record->server_model !== "") ? $record->server_model : "-",
+        "Server RAM (GB)" => ($record && $record->server_ram_gb !== null) ? (string)(float)$record->server_ram_gb : "-",
+        "Server disk (GB)" => ($record && $record->server_disk_gb !== null) ? (string)(float)$record->server_disk_gb : "-",
+        "Server CPU" => ($record && $record->server_cpu !== null) ? (string)(int)$record->server_cpu : "-",
         "Service status" => $record ? $record->status : "-",
     ];
     try {
@@ -753,7 +743,8 @@ function autods_traffic_AdminServicesTabFields(array $params): array
             "Remaining (GB)" => $u["remainingGb"] ?? "-",
             // Round 3 (2026-12-01): which basis the numbers above were
             // calculated on — the same basis the panel popup shows.
-            "Usage basis" => AutodsPanelLists::basisLabelFaEn(
+            // Persian-only (restructure 1.1.4, G1).
+            "Usage basis" => AutodsPanelLists::basisLabelFa(
                 is_array($u["traffic_basis"] ?? null) ? $u["traffic_basis"] : null),
             "Used percent" => isset($u["usedPercent"]) ? $u["usedPercent"] . "%" : "-",
             "Period" => (($u["periodStart"] ?? "?") . " → " . ($u["periodEnd"] ?? "?")),
@@ -797,6 +788,12 @@ function autods_traffic_AdminServicesTabFieldsSave(array $params): void
             "autods_shaped_bandwidth_mbps" => "shaped_bandwidth_mbps",
             "autods_shape_type" => "shape_type",
             "autods_status" => "status",
+            // Restructure 1.1.4 (G3): the per-service fields.
+            "autods_ilo_ip" => "ilo_ip",
+            "autods_server_model" => "server_model",
+            "autods_server_ram_gb" => "server_ram_gb",
+            "autods_server_disk_gb" => "server_disk_gb",
+            "autods_server_cpu" => "server_cpu",
             // Admin-only (round 3): the seized reason, persisted when the
             // tab posts it; rendered on the addon Services page only.
             "autods_seized_reason" => "seized_reason",

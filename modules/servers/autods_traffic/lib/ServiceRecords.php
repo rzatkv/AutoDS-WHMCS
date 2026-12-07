@@ -12,7 +12,10 @@
  * sequence per calendar year). The admin then fills in the subsequent
  * fields on the addon "Services" page (or the admin services tab save):
  * interface on device, router device, shaped bandwidth (+ Shape type),
- * IP range, interface type (port-channel | vlan | ethernet).
+ * IP range, interface type (port-channel | vlan | ethernet), iLO IP,
+ * server model, server RAM, server disk (hard) and server CPU — the
+ * per-service fields (restructure 1.1.4, G3). They can also be mapped
+ * from WHMCS custom fields in the field-mapping settings.
  *
  * The Shape value lives ONLY here (admin-side). It is NEVER passed to a
  * client-area template — see autods_traffic.php (native client area) and
@@ -49,6 +52,7 @@ class AutodsServiceRecords
             self::ensureUsageColumns();
             self::ensureSeizedReasonColumn();
             self::ensureServiceGroupColumns();
+            self::ensureFieldColumns();
             return;
         }
         \WHMCS\Database\Capsule::schema()->create(self::TABLE, function ($table) {
@@ -65,6 +69,12 @@ class AutodsServiceRecords
             $table->string("shape_type", 10)->nullable();
             $table->string("ip_range", 80)->default("");
             $table->string("interface_type", 20)->default("");
+            // Restructure 1.1.4 (G3): the per-service fields.
+            $table->string("ilo_ip", 45)->nullable();
+            $table->string("server_model", 120)->nullable();
+            $table->decimal("server_ram_gb", 12, 2)->nullable();
+            $table->decimal("server_disk_gb", 12, 2)->nullable();
+            $table->unsignedInteger("server_cpu")->nullable();
             $table->timestamps();
             $table->index("whmcs_client_id");
             $table->index("autods_service_id");
@@ -72,14 +82,62 @@ class AutodsServiceRecords
         self::ensureUsageColumns();
         self::ensureSeizedReasonColumn();
         self::ensureServiceGroupColumns();
+        self::ensureFieldColumns();
+    }
+
+    /**
+     * Per-service field columns (restructure 1.1.4, G3): iLO IP, server
+     * model, server RAM, server disk (hard) and server CPU. Added to
+     * tables created before 1.1.4 via ALTER, so upgrades keep their
+     * data — same pattern as ensureUsageColumns(). Without these
+     * columns (and the updateFields() allowlist below) the field
+     * mapping silently dropped the values it reported as saved.
+     */
+    public static function ensureFieldColumns(): void
+    {
+        if (!class_exists(\WHMCS\Database\Capsule::class)) {
+            return;
+        }
+        try {
+            $schema = \WHMCS\Database\Capsule::schema();
+            if (!$schema->hasColumn(self::TABLE, "ilo_ip")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->string("ilo_ip", 45)->nullable();
+                });
+            }
+            if (!$schema->hasColumn(self::TABLE, "server_model")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->string("server_model", 120)->nullable();
+                });
+            }
+            if (!$schema->hasColumn(self::TABLE, "server_ram_gb")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->decimal("server_ram_gb", 12, 2)->nullable();
+                });
+            }
+            if (!$schema->hasColumn(self::TABLE, "server_disk_gb")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->decimal("server_disk_gb", 12, 2)->nullable();
+                });
+            }
+            if (!$schema->hasColumn(self::TABLE, "server_cpu")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->unsignedInteger("server_cpu")->nullable();
+                });
+            }
+        } catch (\Throwable $ignored) {
+            // old WHMCS schema builders without hasColumn: columns stay absent
+        }
     }
 
     /**
      * Service-group columns (round 3, 2026-12-01, traffic-basis
-     * cascade): the group the admin picks in the addon Services page
-     * (dropdown from the panel). Added to tables created before this
-     * round via ALTER, so upgrades keep their data — same pattern as
-     * ensureUsageColumns().
+     * cascade): the group the service belongs to. Restructure 1.1.4
+     * (G15): the group is NO LONGER picked by the admin in the addon
+     * Services page — it is derived from the WHMCS product group and
+     * kept in sync with it (WHMCS wins); see PanelLists.php.
+     * Added to tables created before this round via ALTER, so upgrades
+     * keep their data — same pattern as ensureUsageColumns().
      */
     public static function ensureServiceGroupColumns(): void
     {
@@ -340,6 +398,44 @@ class AutodsServiceRecords
             if ($shapeType === "" || in_array($shapeType, self::SHAPE_TYPES, true)) {
                 $update["shape_type"] = $shapeType === "" ? null : $shapeType;
             }
+        }
+        // Restructure 1.1.4 (G3): the per-service fields. iLO IP is
+        // admin-only (never shown to clients). RAM/disk accept decimals;
+        // CPU is a whole number of cores. A blank value clears the field.
+        if (array_key_exists("ilo_ip", $fields)) {
+            $ilo = trim((string)$fields["ilo_ip"]);
+            $update["ilo_ip"] = $ilo === "" ? null : substr($ilo, 0, 45);
+        }
+        if (array_key_exists("server_model", $fields)) {
+            $model = trim((string)$fields["server_model"]);
+            $update["server_model"] = $model === "" ? null : substr($model, 0, 120);
+        }
+        if (array_key_exists("server_ram_gb", $fields)) {
+            $ram = $fields["server_ram_gb"];
+            if ($ram === "" || $ram === null) {
+                $update["server_ram_gb"] = null;
+            } elseif (is_numeric($ram) && (float)$ram >= 0) {
+                $update["server_ram_gb"] = (float)$ram;
+            }
+            // non-numeric: leave the stored value unchanged
+        }
+        if (array_key_exists("server_disk_gb", $fields)) {
+            $disk = $fields["server_disk_gb"];
+            if ($disk === "" || $disk === null) {
+                $update["server_disk_gb"] = null;
+            } elseif (is_numeric($disk) && (float)$disk >= 0) {
+                $update["server_disk_gb"] = (float)$disk;
+            }
+            // non-numeric: leave the stored value unchanged
+        }
+        if (array_key_exists("server_cpu", $fields)) {
+            $cpu = $fields["server_cpu"];
+            if ($cpu === "" || $cpu === null) {
+                $update["server_cpu"] = null;
+            } elseif (is_numeric($cpu) && (int)$cpu >= 0) {
+                $update["server_cpu"] = (int)$cpu;
+            }
+            // non-numeric: leave the stored value unchanged
         }
         \WHMCS\Database\Capsule::table(self::TABLE)
             ->where("whmcs_service_id", $whmcsServiceId)

@@ -5,19 +5,19 @@
  * device/interface names and command history are NEVER sent to this
  * template and NEVER rendered here (brief §9.8).
  *
- * Shows: service status pill (fa+en), usage graph with a 5-range switcher
- * (6h / daily / 2d / 1m / 3m), the usage log and the purchase log, the
+ * Shows: service status pill (fa-only), usage graph with a 7-range switcher
+ * (hourly / 6h / daily / 2d / 1m / 3m / 6m / 1y), the usage log and the purchase log, the
  * wallet balance, and a link to the wallet-only traffic purchase flow.
  *}
 <div class="autods-traffic-overview">
     <div class="autods-status-row">
-        <span class="autods-status-pill autods-status-{$status}">{$statusLabelFa} / {$statusLabelEn}</span>
+        <span class="autods-status-pill autods-status-{$status}">{$statusLabelFa}</span>
         <span class="autods-service-id">{$publicId}{if $autodsServiceId} &middot; {$autodsServiceId}{/if}</span>
     </div>
 
     <table class="table table-striped">
         <tr><th>شناسه سرویس</th><td>{$publicId}</td></tr>
-        <tr><th>وضعیت</th><td>{$statusLabelFa} ({$statusLabelEn})</td></tr>
+        <tr><th>وضعیت</th><td>{$statusLabelFa}</td></tr>
         <tr><th>سهمیه ماهانه (GB)</th><td>{$quotaGb}</td></tr>
         <tr><th>مصرف‌شده (GB)</th><td>{$usedGb}</td></tr>
         <tr><th>باقیمانده (GB)</th><td>{$remainingGb}</td></tr>
@@ -25,7 +25,7 @@
         <tr><th>درصد مصرف</th><td>{$usedPercent}%</td></tr>
         <tr><th>شروع دوره</th><td>{$periodStart}</td></tr>
         <tr><th>پایان دوره</th><td>{$periodEnd}</td></tr>
-        <tr><th>آخرین به‌روزرسانی</th><td>{$lastUpdated}{if $stale} (might be delayed){/if}</td></tr>
+        <tr><th>آخرین به‌روزرسانی</th><td>{$lastUpdated}{if $stale} (ممکن است با تأخیر باشد){/if}</td></tr>
         <tr><th>موجودی کیف پول</th><td>{$walletBalanceFormatted}</td></tr>
     </table>
 
@@ -36,7 +36,7 @@
             <a href="{$clientAreaUrlBase}range={$rangeKey}" class="btn btn-sm {if $rangeKey == $activeRange}btn-primary{else}btn-default{/if}">{$rangeLabel.fa}</a>
         {/foreach}
     </div>
-    <p class="text-muted">بازه فعلی: {$ranges[$activeRange].fa} ({$ranges[$activeRange].en})</p>
+    <p class="text-muted">بازه فعلی: {$ranges[$activeRange].fa}</p>
     {if $chartPoints|@count > 0}
     <div class="autods-chart">
         {foreach from=$chartPoints item=point}
@@ -88,7 +88,7 @@
                 <td>{$row.package_name|default:'—'}</td>
                 <td>{$row.amount_gb}</td>
                 <td>{if $row.amount_charged}{$row.amount_charged} {$row.currency|default:$currencyLabel}{else}—{/if}</td>
-                <td>{if $row.expires_at}{$row.expires_at}{else}تا پایان دورهٔ سرویس{/if}</td>
+                <td>{if $row.expires_at}{$row.expires_at}{else}نامشخص{/if}</td>
             </tr>
         {/foreach}
         </tbody>

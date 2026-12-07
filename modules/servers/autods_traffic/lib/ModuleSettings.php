@@ -3,13 +3,16 @@
  * AutodsModuleSettings: module settings kept in a dedicated key/value table
  * (mod_autods_settings) — currency + VAT (brief §9.12–13).
  *
- * Currency (user decision 2026-11-30): ADMIN-SELECTABLE — تومان or ریال.
- * There is NO hardcoded default: getCurrency() returns null until the admin
- * chooses on the addon Packages page, and the admin page forces the choice
- * (packages cannot be saved and purchases are blocked until it is set).
- * Every amount in the module — packages, purchase flows, logs, wallet
- * messages — is displayed in the chosen currency consistently via
- * formatAmount().
+ * Currency (user decision, restructure 1.1.4, 2026-12-07): package prices
+ * follow the WHMCS SYSTEM currency. The module no longer has its own
+ * تومان/ریال picker — getCurrency() reads the WHMCS default currency
+ * (tblcurrencies, default = 1, read-only Capsule) and returns its code
+ * (e.g. "IRR", "USD"). Every amount in the module — packages, purchase
+ * flows, logs, wallet messages — is displayed in that currency via
+ * formatAmount(). When WHMCS has no default currency configured,
+ * getCurrency() returns null and purchases are blocked with a clear
+ * message until the admin sets one in WHMCS (Setup → Payments →
+ * Currencies).
  *
  * VAT: a toggle "add 10% VAT to package amounts". When on, displayed and
  * charged amounts include 10% VAT and the breakdown shows the VAT line.
@@ -17,8 +20,6 @@
 class AutodsModuleSettings
 {
     public const TABLE = "mod_autods_settings";
-
-    public const CURRENCIES = ["toman" => "تومان", "rial" => "ریال"];
 
     public const VAT_RATE = 0.10;
 
@@ -67,20 +68,26 @@ class AutodsModuleSettings
         }
     }
 
-    /** Chosen currency ("toman"|"rial") or null when the admin has not chosen yet. */
+    /**
+     * The WHMCS system currency CODE (e.g. "IRR", "USD") — read-only from
+     * tblcurrencies (default = 1). Returns null when WHMCS has no default
+     * currency configured. There is no module-side currency choice anymore
+     * (restructure 1.1.4, G12); a previously saved module "currency"
+     * setting is ignored.
+     */
     public static function getCurrency(): ?string
     {
-        $currency = self::get("currency");
-        return $currency !== null && isset(self::CURRENCIES[$currency]) ? $currency : null;
-    }
-
-    public static function setCurrency(string $currency): bool
-    {
-        if (!isset(self::CURRENCIES[$currency])) {
-            return false;
+        if (!class_exists(\WHMCS\Database\Capsule::class)) {
+            return null;
         }
-        self::set("currency", $currency);
-        return true;
+        try {
+            $code = \WHMCS\Database\Capsule::table("tblcurrencies")
+                ->where("default", 1)->value("code");
+            $code = trim((string)$code);
+            return $code !== "" ? $code : null;
+        } catch (\Throwable $ignored) {
+            return null;
+        }
     }
 
     public static function isVatEnabled(): bool
@@ -106,26 +113,38 @@ class AutodsModuleSettings
     }
 
     /**
-     * Format an amount in the chosen currency, e.g. "1٬250٬000 تومان".
-     * When no currency is chosen yet, the amount is shown bare with a
-     * note so it is never silently displayed in a wrong currency.
+     * Format an amount in the WHMCS system currency, e.g. "1٬250٬000 ریال".
+     * When WHMCS has no default currency configured, the amount is shown
+     * bare with a note so it is never silently displayed in a wrong
+     * currency.
      */
     public static function formatAmount(float $amount): string
     {
         $formatted = number_format($amount, 0, ".", "٬");
         $currency = self::getCurrency();
         if ($currency === null) {
-            return $formatted . " (ارز انتخاب نشده — ادمین باید ارز را در صفحه پکیج‌ها انتخاب کند)";
+            return $formatted . " (ارز پیش‌فرض WHMCS تنظیم نشده است)";
         }
-        return $formatted . " " . self::CURRENCIES[$currency];
+        return $formatted . " " . self::currencyLabel($currency);
     }
 
+    /** Persian label for a WHMCS currency code (unknown codes: the code itself). */
     public static function currencyLabel(?string $currency = null): string
     {
         $currency = $currency ?? self::getCurrency();
-        return $currency !== null && isset(self::CURRENCIES[$currency])
-            ? self::CURRENCIES[$currency]
-            : "—";
+        if ($currency === null || $currency === "") {
+            return "—";
+        }
+        $labels = [
+            "IRR" => "ریال",
+            "IRT" => "تومان",
+            "USD" => "دلار",
+            "EUR" => "یورو",
+            "GBP" => "پوند",
+            "AED" => "درهم",
+            "TRY" => "لیر",
+        ];
+        return $labels[strtoupper($currency)] ?? $currency;
     }
 
     // ---- Webhook sync interval (brief §9.16) ----
@@ -139,24 +158,10 @@ class AutodsModuleSettings
 
     public static function getSyncIntervalMinutes(): int
     {
-        // Primary UI: the addon config page (Setup → Addon Modules →
-        // AutoDS Traffic Addon) dropdown, stored by WHMCS in
-        // tbladdonmodules. READ-ONLY Capsule access (working agreement);
-        // any failure falls through to the stored module setting.
-        if (class_exists(\WHMCS\Database\Capsule::class)) {
-            try {
-                $cfg = \WHMCS\Database\Capsule::table("tbladdonmodules")
-                    ->where("module", "autods_addon")
-                    ->where("setting", "sync_interval")
-                    ->value("value");
-                $v = (int)trim((string)$cfg);
-                if ($v >= self::SYNC_INTERVAL_MIN && $v <= self::SYNC_INTERVAL_MAX) {
-                    return $v;
-                }
-            } catch (\Throwable $ignored) {
-                // addon not activated yet / table unreadable — fall through
-            }
-        }
+        // Restructure 1.1.4 (G8): the addon-config sync-interval dropdown
+        // was removed — it was a second source of truth for the same
+        // value. The webhooks-page input (mod_autods_settings) is now the
+        // single source of truth; the tbladdonmodules read is gone.
         $value = (int)(self::get("sync_interval_minutes", (string)self::SYNC_INTERVAL_DEFAULT) ?? self::SYNC_INTERVAL_DEFAULT);
         if ($value < self::SYNC_INTERVAL_MIN) {
             return self::SYNC_INTERVAL_MIN;
