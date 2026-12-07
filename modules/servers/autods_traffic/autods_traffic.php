@@ -113,14 +113,50 @@ function autods_traffic_ConfigOptions()
  */
 function autods_traffic_client(array $params): \AutodsClient
 {
+    // API info comes from the MODULE SETTINGS (restructure 1.1.4,
+    // ModuleSettings::apiConnection() — base URL, secret, key id,
+    // timeout), centrally: the admin enters them once in the addon
+    // settings tab and the whole module uses them. The WHMCS server
+    // record ($params) is only a per-field FALLBACK for legacy
+    // installs that only ever filled the server record: if the
+    // settings base URL is empty, scheme/host/port/secret come from
+    // the server record instead; if the settings secret is empty, the
+    // server password is used. The key id has no server-record
+    // equivalent — when it is empty the client fails closed with a
+    // clear "not configured" message on first call.
+    //
+    // Live defect 2026-12-07: the key id used to be passed as the 7th
+    // positional argument (the INT $timeoutSeconds slot) and fataled
+    // service creation with "Argument #7 ($timeoutSeconds) must be of
+    // type int, string given". Timeout is now the settings timeout
+    // (7th arg, int) and the key id goes in its own 8th slot.
+    $conn = AutodsModuleSettings::apiConnection();
+    $secret = $conn["secret"] !== ""
+        ? $conn["secret"] : ($params["serverpassword"] ?? "");
+    if ($conn["base_url"] !== "") {
+        $parts = parse_url($conn["base_url"]);
+        $scheme = strtolower((string)($parts["scheme"] ?? "https"));
+        if ($scheme !== "http" && $scheme !== "https") {
+            $scheme = "https";
+        }
+        $host = (string)($parts["host"] ?? "");
+        $port = (int)($parts["port"] ?? ($scheme === "https" ? 443 : 80));
+        $pathPrefix = trim((string)($parts["path"] ?? ""), "/");
+    } else {
+        $scheme = isset($params["serversecure"]) && $params["serversecure"] === "on" ? "https" : "http";
+        $host = $params["serverhostname"] ?? "";
+        $port = (int)($params["serverport"] ?? 443);
+        $pathPrefix = $params["serveraccesshash"] ?? "";
+    }
     return new AutodsClient(
-        isset($params["serversecure"]) && $params["serversecure"] === "on" ? "https" : "http",
-        $params["serverhostname"] ?? "",
-        (int)($params["serverport"] ?? 443),
-        $params["serverusername"] ?? "",
-        $params["serverpassword"] ?? "",  // API secret (WHMCS field), never logged
-        $params["serveraccesshash"] ?? "",  // optional path prefix
-        AutodsModuleSettings::getApiKeyId()  // API key id (ak_…) from module settings
+        $scheme,
+        $host,
+        $port,
+        $params["serverusername"] ?? "",  // legacy positional arg, unused by the client
+        $secret,  // API secret (WHMCS field), never logged
+        $pathPrefix,  // optional path prefix
+        $conn["timeout"],  // timeout, seconds, from module settings
+        $conn["key_id"]  // API key id (ak_…) from module settings
     );
 }
 

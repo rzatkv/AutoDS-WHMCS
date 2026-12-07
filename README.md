@@ -88,15 +88,23 @@ sync (WHMCS is the source of truth).
 | API base URL (`autods_api_base_url`) | AutoDS API base URL, e.g. `https://autods.example.com` — set on the addon **Settings** page (`addonmodules.php?module=autods_addon&action=settings`). The `/api/v1` prefix is added by the module. |
 | API secret (`autods_api_secret`) | Shared HMAC secret for the AutoDS API — set on the addon **Settings** page. Never displayed back (password field; leaving it empty keeps the stored secret). |
 | API key id (`autods_api_key_id`) | API key id (`ak_…`) issued in the AutoDS panel, sent as the `X-API-Key` header on every API call; the backend looks the HMAC secret up by this id — set on the addon **Settings** page. |
+| API timeout (`autods_api_timeout`) | API call timeout in seconds (5–120, default 30) — set on the addon **Settings** page. Every `AutodsClient` in the module uses it; the constructor also normalizes a non-numeric value to 30s. |
 
 #### API connection — the Settings page (required before first use)
 
-The three connection values above are the **only** way the module talks
+The four connection values above are the **only** way the module talks
 to the AutoDS API (provisioning module, DailyCronJob outbox flush,
 addon client, admin panel SSO, webhook sender/receiver). They live in
 the module-owned table `mod_autods_settings` — never in the WHMCS
-server record — and until all three are set on the addon **Settings**
-page the module cannot call the API at all:
+server record — and until the first three are set on the addon
+**Settings** page the module cannot call the API at all. **Central
+source (1.1.4):** every part of the module reads them through
+`ModuleSettings::apiConnection()`; the provisioning module falls back
+per-field to the WHMCS server record only when a settings value is
+empty (legacy installs). The settings tab is named «تنظیمات و تست
+اتصال» and runs a real connection test (`GET /whmcs/ping` with the
+configured key) on every entry, showing connected / not connected +
+the actual reason, with a «تست دوباره» button to re-run it.
 
 - provisioning (`autods_traffic`) throws a clear "missing key" message
   (fail closed, the event is queued in the outbox for the cron flush);
@@ -467,6 +475,8 @@ file was verified with a manual brace/paren/bracket balance check instead
 - **Packages:** expiry policy per package — "until end of service period" or "no expiry" (form control added; previously the form never sent it, so every package got "period"). The admin **Finance** tab shows purchased traffic per service and per customer, with expired purchases excluded and marked; the 30-day column now honestly shows the last usage update time. Purchase records are also stored on the panel (`POST /whmcs/traffic/records`, `expires_at` included); NULL expiry displays as «نامشخص» everywhere.
 - **Usage ranges — SEVEN:** hourly (true 1-hour window), 6h, daily, 2d, 1m, 3m, 6m, 1y — the backend `service_usage_points()` gained `hourly`/`6m`/`1y`; the module no longer aliases "hourly" to 6h.
 - **Appearance (1.1.4):** full Persian UI (status pill, basis label, button labels, SSO labels, all addon templates); no theme flash (synchronous theme-init before first paint; dead cookie read removed); tabs are full-page navigation — only the active tab is rendered, so About/Help content no longer sits in the DOM on every tab; the stray Queue button under the tab bar is gone; the sync-interval dropdown (unrequested, second source of truth) is removed — the Webhooks-page input is the single source of truth. Version 1.1.4 in both `version.json` files, `about.php` fallback and addon config.
+- **API info from module settings (1.1.4):** all API info (base URL, HMAC secret, key id, timeout) is read centrally from the module settings (`ModuleSettings::apiConnection()`) — never hardcoded, never from product config options. The provisioning module reads settings first and only falls back per-field to the WHMCS server record for legacy installs that never filled the settings; the SSO panel URL/secret are settings-first the same way. **Live defect fixed:** the API key id was passed as the 7th positional argument (the `int $timeoutSeconds` slot) at all three `new AutodsClient` sites and fataled service creation with "Argument #7 ($timeoutSeconds) must be of type int, string given" — the timeout is now the settings timeout (5–120s, default 30) and the key id goes in its own 8th slot; the constructor also accepts a numeric string defensively and falls back to 30s.
+- **Connection test in the settings tab (1.1.4):** the tab is renamed «تنظیمات و تست اتصال»; opening it runs a real `GET /whmcs/ping` with the configured API key (10s cap) and shows «متصل شد» with service/version/latency or «متصل نشد» with the actual error — never a fake success; a «تست دوباره» button re-runs it.
 
 ### 2026-12-01 WHMCS module ↔ backend endpoint-mismatch fixes
 - Lifecycle actions now call the backend's hyphenated routes (`change-package`, `reset-quota`, `dry-run`): `AutodsClient::apiActionPath()` maps the WHMCS underscore action names to the route segments in one shared place, used by both `autods_traffic_run_action()` and the outbox flush. The idempotency key is still computed from the original underscore action name, so retry semantics are unchanged. Single-word actions (`create`, `suspend`, `unsuspend`, `terminate`, `renew`, `sync`) are identical on both sides.

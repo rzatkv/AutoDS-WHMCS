@@ -399,6 +399,7 @@ function autods_addon_handle_post(string $action): string
                 $baseUrl = trim((string)($_POST["api_base_url"] ?? ""));
                 $secretPosted = trim((string)($_POST["api_secret"] ?? ""));
                 $keyId = trim((string)($_POST["api_key_id"] ?? ""));
+                $timeoutRaw = trim((string)($_POST["api_timeout"] ?? ""));
                 $secretStored = AutodsModuleSettings::getApiSecret() !== "";
                 $errors = [];
                 if ($baseUrl === "") {
@@ -421,6 +422,22 @@ function autods_addon_handle_post(string $action): string
                     // (services_round3.py); the column holds at most 40.
                     $errors[] = "شناسهٔ کلید API باید با ak_ شروع شود (همان‌طور که در پنل AutoDS صادر می‌شود).";
                 }
+                // Restructure 1.1.4 (item 1): the API timeout lives in
+                // the module settings too (5–120s, default 30).
+                $timeout = AutodsModuleSettings::API_TIMEOUT_DEFAULT;
+                if ($timeoutRaw !== "") {
+                    if (!is_numeric($timeoutRaw)) {
+                        $errors[] = "مهلت زمانی API باید یک عدد (ثانیه) باشد.";
+                    } else {
+                        $timeout = (int)$timeoutRaw;
+                        if ($timeout < AutodsModuleSettings::API_TIMEOUT_MIN
+                            || $timeout > AutodsModuleSettings::API_TIMEOUT_MAX) {
+                            $errors[] = "مهلت زمانی API باید بین "
+                                . AutodsModuleSettings::API_TIMEOUT_MIN . " تا "
+                                . AutodsModuleSettings::API_TIMEOUT_MAX . " ثانیه باشد.";
+                        }
+                    }
+                }
                 if ($errors !== []) {
                     $notice = "خطا: " . implode(" ", $errors) . " هیچ‌چیز ذخیره نشد.";
                 } else {
@@ -429,12 +446,14 @@ function autods_addon_handle_post(string $action): string
                         AutodsModuleSettings::setApiSecret($secretPosted);
                     }
                     AutodsModuleSettings::setApiKeyId($keyId);
+                    AutodsModuleSettings::setApiTimeout($timeout);
                     // The secret value is never logged — only whether it changed.
                     AutodsModuleLog::log("actions", "API connection settings saved",
                         null, null, [
                             "api_base_url" => $baseUrl,
                             "api_key_id" => $keyId,
                             "api_secret_changed" => $secretPosted !== "",
+                            "api_timeout" => $timeout,
                         ]);
                     $notice = "تنظیمات اتصال API ذخیره شد.";
                 }
@@ -702,7 +721,9 @@ function autods_addon_output($vars)
         "packages"  => "پکیج‌ها",
         "logs"      => "لاگ‌ها",
         "webhooks"  => "وب‌هوک‌ها",
-        "settings"  => "تنظیمات API",
+        // Restructure 1.1.4 (item 2): renamed — opening this tab runs
+        // a real connection test (GET /whmcs/ping) and shows the result.
+        "settings"  => "تنظیمات و تست اتصال",
         "fieldmap"  => "نگاشت فیلدها",
         "finance"   => "مالی خریدها",
         "panel"     => "پنل",

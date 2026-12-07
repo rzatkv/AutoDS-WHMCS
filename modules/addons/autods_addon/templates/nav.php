@@ -10,7 +10,9 @@ $autods_nav = [
     "packages" => "پکیج‌ها",
     "logs" => "لاگ‌ها",
     "webhooks" => "وب‌هوک‌ها",
-    "settings" => "تنظیمات",
+    // Restructure 1.1.4 (item 2): the settings tab is now "settings +
+    // connection test" — opening it runs a real GET /whmcs/ping.
+    "settings" => "تنظیمات و تست اتصال",
 ];
 if (file_exists(__DIR__ . "/panel.php")) {
     $autods_nav["panel"] = "پنل";

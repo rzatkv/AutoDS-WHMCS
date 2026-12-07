@@ -243,9 +243,14 @@ add_hook("ClientEdit", 1, function (array $params) {
 // autods_api_key_id. If any is missing, log and skip the flush.
 add_hook("DailyCronJob", 1, function () {
     try {
-        $baseUrl = trim((string)(AutodsModuleSettings::get("autods_api_base_url", "") ?? ""));
-        $secret = (string)(AutodsModuleSettings::get("autods_api_secret", "") ?? "");
-        $keyId = AutodsModuleSettings::getApiKeyId();
+        // Central API connection (restructure 1.1.4): base URL, secret,
+        // key id and timeout all come from the module settings
+        // (ModuleSettings::apiConnection()) — never hardcoded, never
+        // from product config options. If any is missing, log and skip.
+        $conn = AutodsModuleSettings::apiConnection();
+        $baseUrl = trim($conn["base_url"]);
+        $secret = $conn["secret"];
+        $keyId = $conn["key_id"];
         if ($baseUrl === "" || $secret === "" || $keyId === "") {
             logModuleCall("autods_traffic", "DailyCronJob", [], "AutoDS API base URL, secret or key id (autods_api_key_id) not configured in module settings — outbox flush skipped");
             return;
@@ -270,6 +275,11 @@ add_hook("DailyCronJob", 1, function () {
             "",
             $secret,
             $pathPrefix,
+            // Live defect 2026-12-07: the API key id used to be passed
+            // here (7th arg = int $timeoutSeconds) and fataled the cron
+            // with a TypeError. Timeout is the settings timeout; the
+            // key id goes in its own 8th slot.
+            $conn["timeout"],
             $keyId
         );
         AutodsOutbox::flushDue($client);

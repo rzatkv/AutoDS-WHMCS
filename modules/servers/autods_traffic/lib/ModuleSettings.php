@@ -299,6 +299,97 @@ class AutodsModuleSettings
         self::set("autods_api_key_id", trim($id));
     }
 
+    /** API call timeout, seconds (restructure 1.1.4: from module
+     * settings, not hardcoded — the admin sets it once in the
+     * settings tab; default 30, clamped to 5–120). */
+    public const API_TIMEOUT_DEFAULT = 30;
+    public const API_TIMEOUT_MIN = 5;
+    public const API_TIMEOUT_MAX = 120;
+
+    public static function getApiTimeout(): int
+    {
+        $raw = trim((string)(self::get("autods_api_timeout", "") ?? ""));
+        if ($raw === "" || !is_numeric($raw)) {
+            return self::API_TIMEOUT_DEFAULT;
+        }
+        $value = (int)$raw;
+        if ($value < self::API_TIMEOUT_MIN) {
+            return self::API_TIMEOUT_MIN;
+        }
+        if ($value > self::API_TIMEOUT_MAX) {
+            return self::API_TIMEOUT_MAX;
+        }
+        return $value;
+    }
+
+    public static function setApiTimeout(int $seconds): void
+    {
+        $seconds = max(self::API_TIMEOUT_MIN,
+            min(self::API_TIMEOUT_MAX, $seconds));
+        self::set("autods_api_timeout", (string)$seconds);
+    }
+
+    /**
+     * THE central API connection resolver (restructure 1.1.4): every
+     * part of the module that talks to the AutoDS API reads its
+     * connection from here — base URL, HMAC secret, API key id and
+     * timeout, all from mod_autods_settings (the addon settings tab),
+     * never hardcoded and never from product config options. The
+     * provisioning module ($params server record) is the ONLY caller
+     * that may fall back per-field when a settings value is empty
+     * (legacy installs that only ever filled the server record).
+     *
+     * @return array{base_url: string, secret: string, key_id: string, timeout: int}
+     */
+    public static function apiConnection(): array
+    {
+        return [
+            "base_url" => self::getApiBaseUrl(),
+            "secret" => self::getApiSecret(),
+            "key_id" => self::getApiKeyId(),
+            "timeout" => self::getApiTimeout(),
+        ];
+    }
+
+    /**
+     * Panel base URL for SSO/iframe (restructure 1.1.4, item 1): the
+     * addon config field FIRST (tbladdonmodules, read-only — WHMCS
+     * does not pass addon config to server module functions, so this
+     * narrow read is the only way the server module can see it),
+     * else the origin of the API base URL in module settings (same
+     * host in the standard deployment). "" when neither is set.
+     */
+    public static function getPanelUrl(): string
+    {
+        try {
+            $row = \WHMCS\Database\Capsule::table("tbladdonmodules")
+                ->where("module", "autods_addon")
+                ->where("setting", "panel_url")->first();
+            $url = trim((string)($row->value ?? ""));
+            if ($url !== "") {
+                return $url;
+            }
+        } catch (\Throwable $ignored) {
+            // fall through to the API base URL origin
+        }
+        $baseUrl = self::getApiBaseUrl();
+        if ($baseUrl === "") {
+            return "";
+        }
+        $parts = parse_url($baseUrl);
+        if (!is_array($parts) || empty($parts["host"])) {
+            return "";
+        }
+        $scheme = strtolower((string)($parts["scheme"] ?? "https"));
+        if ($scheme !== "http" && $scheme !== "https") {
+            $scheme = "https";
+        }
+        $port = (int)($parts["port"] ?? ($scheme === "https" ? 443 : 80));
+        $defaultPort = $scheme === "https" ? 443 : 80;
+        return $scheme . "://" . $parts["host"]
+            . ($port !== $defaultPort ? ":" . $port : "");
+    }
+
     /**
      * Outgoing signing-secret override. Empty = use `autods_api_secret`
      * from module settings, not the server record.

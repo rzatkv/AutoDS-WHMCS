@@ -60,7 +60,7 @@ class AutodsClient
         string $apiUser,
         string $apiSecret,
         string $accessHash = "",
-        int $timeoutSeconds = 20,
+        int|string $timeoutSeconds = 30,
         string $apiKeyId = ""
     ) {
         $this->scheme = $scheme;
@@ -68,6 +68,15 @@ class AutodsClient
         $this->port = $port;
         $this->secret = $apiSecret;
         $this->apiKeyId = trim($apiKeyId);
+        // Defensive (live defect 2026-12-07): the timeout slot used to
+        // receive the API key id string ("ak_…" or "") from all three
+        // construction sites and fataled with "Argument #7
+        // ($timeoutSeconds) must be of type int, string given". The
+        // slot now accepts int|string: a numeric string is cast, and
+        // anything empty/non-numeric/<= 0 falls back to 30s.
+        $timeout = is_int($timeoutSeconds)
+            ? $timeoutSeconds : (int)$timeoutSeconds;
+        $this->timeoutSeconds = $timeout > 0 ? $timeout : 30;
         // accessHash may carry an optional base path prefix; keep, sanitized.
         // API-v1 prefix (reference §10.1): every WHMCS route lives under
         // /api/v1 on the backend and the signature is verified on the FULL
@@ -87,7 +96,6 @@ class AutodsClient
             $prefix = "api/v1";
         }
         $this->pathPrefix = $prefix;
-        $this->timeoutSeconds = $timeoutSeconds;
     }
 
     public function call(string $method, string $path, ?array $payload = null, ?string $idempotencyKey = null, ?int $timeoutOverride = null): array

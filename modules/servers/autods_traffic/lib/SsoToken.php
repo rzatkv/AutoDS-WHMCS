@@ -8,11 +8,13 @@
  *     cid : WHMCS client id (0 = admin session, no client bound)
  *     sid : WHMCS service id
  *     exp : unix timestamp, now + 300 seconds (5 minutes)
- *   The secret is the module's API secret from the WHMCS server record
- *   ($params["serverpassword"]) — the SAME secret used for HMAC API auth
- *   in AutodsClient. It is used only as the HMAC key: it is never logged,
- *   never embedded in the page, and never sent except inside the token
- *   signature (the signature is not reversible to the secret).
+ *   The secret is the module's API secret from the module settings
+ *   (autods_api_secret) — the SAME secret used for HMAC API auth
+ *   in AutodsClient (restructure 1.1.4, item 1: settings first, the
+ *   WHMCS server record only as a legacy fallback). It is used only
+ *   as the HMAC key: it is never logged, never embedded in the page,
+ *   and never sent except inside the token signature (the signature
+ *   is not reversible to the secret).
  *   Iframe URL: {panel_url}/#/services?sso=<token>
  *   The backend verifies the token at POST /api/v1/whmcs/sso and then
  *   opens the panel session for that client/service (admin when cid = 0).
@@ -54,14 +56,22 @@ class AutodsSso
 
     /**
      * Resolve the AutoDS panel base URL for a server module $params array.
-     * Restructure 1.1.4 (G4): the "Panel URL" product option was removed,
-     * so the URL is always derived from the API server record (scheme +
-     * hostname + non-default port). The addon's own Panel URL field
-     * (addon config) still overrides this for the admin panel page.
-     * Returns null when no host can be derived.
+     * Restructure 1.1.4 (item 1): the URL comes from the module settings
+     * first (ModuleSettings::getPanelUrl() — addon config field, else the
+     * API base URL origin). The WHMCS server record (scheme + hostname +
+     * non-default port) is only the legacy fallback for installs that
+     * never filled the settings. Returns null when no host can be derived.
      */
     public static function resolvePanelUrl(array $params): ?string
     {
+        // class_exists guard: SsoToken is also required directly by the
+        // addon panel template, where ModuleSettings may not be loaded.
+        if (class_exists("AutodsModuleSettings")) {
+            $url = AutodsModuleSettings::getPanelUrl();
+            if ($url !== "") {
+                return rtrim($url, "/");
+            }
+        }
         $host = trim((string)($params["serverhostname"] ?? ""));
         if ($host === "") {
             return null;
@@ -79,7 +89,12 @@ class AutodsSso
     public static function ssoUrlForService(array $params, int $clientId, int $serviceId): ?string
     {
         $panelUrl = self::resolvePanelUrl($params);
-        $secret = (string)($params["serverpassword"] ?? "");
+        // Settings first, server record only as a legacy fallback.
+        $secret = class_exists("AutodsModuleSettings")
+            ? AutodsModuleSettings::getApiSecret() : "";
+        if ($secret === "") {
+            $secret = (string)($params["serverpassword"] ?? "");
+        }
         if ($panelUrl === null || $panelUrl === "" || $secret === "") {
             return null;
         }
