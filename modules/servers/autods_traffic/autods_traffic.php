@@ -70,65 +70,65 @@ function autods_traffic_MetaData()
 function autods_traffic_ConfigOptions()
 {
     return [
-        "Monthly Quota (GB)" => [
+        "سهمیه ماهانه ترافیک (GB)" => [
             "Type" => "text",
             "Size" => "10",
             "Default" => "100",
-            "Description" => "Monthly traffic quota in GB",
+            "Description" => "سهمیه ترافیک ماهانه محصول به گیگابایت — پیش‌فرض هر سرویس؛ برای هر سرویس خریداری‌شده در تب سرویس‌های ادان جداگانه مدیریت می‌شود",
         ],
-        "Physical Interface" => [
+        "اینترفیس فیزیکی (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "30",
             "Default" => "",
-            "Description" => "Router physical interface, e.g. GigabitEthernet0/0/1",
+            "Description" => "اینترفیس فیزیکی روتر، مثل GigabitEthernet0/0/1 — اختیاری؛ هر سرویس جداگانه در تب سرویس‌های ادان قابل ویرایش است",
         ],
-        "VLAN ID" => [
+        "VLAN ID (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "6",
             "Default" => "",
-            "Description" => "Customer VLAN id",
+            "Description" => "شناسه VLAN مشتری — اختیاری؛ برای هر سرویس جداگانه هم قابل ثبت است",
         ],
-        "IP Range" => [
+        "بازهٔ IP (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "30",
             "Default" => "",
-            "Description" => "Assigned IP range (CIDR)",
+            "Description" => "بازهٔ IP اختصاص‌یافته (CIDR) — اختیاری؛ برای هر سرویس خریداری‌شده جداگانه تنظیم می‌شود",
         ],
-        "NfSen Source" => [
+        "منبع NfSen (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "30",
             "Default" => "",
-            "Description" => "NfSen source name",
+            "Description" => "منبع NfSen برای محاسبهٔ مصرف ترافیک — اختیاری؛ اگر خالی باشد ادمین بعداً در پنل وارد می‌کند",
         ],
-        "Server Model" => [
+        "مدل سرور (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "40",
             "Default" => "",
-            "Description" => "Physical server model",
+            "Description" => "مدل سرور فیزیکی — اختیاری؛ هر سرویس جداگانه هم قابل ثبت است",
         ],
-        "CPU Cores" => [
+        "هستهٔ CPU (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "6",
             "Default" => "",
-            "Description" => "Dedicated CPU cores",
+            "Description" => "تعداد هسته‌های CPU اختصاصی — اختیاری",
         ],
-        "RAM (GB)" => [
+        "RAM (GB) (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "6",
             "Default" => "",
-            "Description" => "Dedicated RAM in GB",
+            "Description" => "حجم RAM اختصاصی به گیگابایت — اختیاری",
         ],
-        "Disk (GB)" => [
+        "دیسک (GB) (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "8",
             "Default" => "",
-            "Description" => "Dedicated disk in GB",
+            "Description" => "حجم دیسک/Storage اختصاصی به گیگابایت — اختیاری",
         ],
-        "iLO IP" => [
+        "IP iLO (پیش‌فرض محصول)" => [
             "Type" => "text",
             "Size" => "20",
             "Default" => "",
-            "Description" => "iLO address (stored server-side only, never shown to clients)",
+            "Description" => "آدرس iLO — فقط سمت سرور ذخیره می‌شود و هرگز به مشتری نشان داده نمی‌شود",
         ],
         // Appended last on purpose: the existing options keep their
         // configoptionN positions (Mapper relies on configoption1).
@@ -138,11 +138,11 @@ function autods_traffic_ConfigOptions()
         // record (scheme + hostname + port). The ConfigOptions above
         // (quota/interface/VLAN/...) are product metadata only — they are
         // NOT applied at create time (identifier-only creation rule).
-        "Panel URL" => [
+        "Panel URL (دامنهٔ پنل AutoDS)" => [
             "Type" => "text",
             "Size" => "60",
             "Default" => "",
-            "Description" => "AutoDS panel base URL for the client-area iframe and SSO (e.g. https://panel.example.com). Leave empty to derive it from the server hostname.",
+            "Description" => "آدرس پایهٔ پنل AutoDS برای iframe و SSO ناحیهٔ کاربری و ادمین (مثل https://panel.example.com) — خالی بگذارید تا از hostname سرور ساخته شود",
         ],
     ];
 }

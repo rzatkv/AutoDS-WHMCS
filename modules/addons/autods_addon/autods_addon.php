@@ -310,6 +310,15 @@ function autods_addon_log_trend(int $days = 14): array
 /** Handle addon POSTs (service save, package CRUD, currency/VAT settings). */
 function autods_addon_handle_post(string $action): string
 {
+    // Field mapping save (نگاشت فیلدها): per-attribute source selection,
+    // validated and stored in mod_autods_settings (field_mapping).
+    if ($action === "fieldmap" && ($_POST["autods_save_fieldmap"] ?? "") === "1") {
+        if (AutodsFieldMap::set($_POST)) {
+            return "نگاشت فیلدها ذخیره شد.";
+        }
+        return "خطا: نگاشت فیلدها ذخیره نشد — مقادیر نامعتبر بود.";
+    }
+
     $notice = "";
     try {
         if ($action === "services" && ($_POST["autods_save_service"] ?? "") !== "") {
@@ -514,6 +523,7 @@ function autods_addon_output($vars)
     if (!class_exists("AutodsClient")) {
         require_once $lib . "AutodsClient.php";
     }
+    require_once $lib . "FieldMap.php";
 
     // Reference §1 install contract: activation creates the nine
     // mod_autods_* tables and, from 1.1.2 on, opening ANY addon page
@@ -569,7 +579,7 @@ function autods_addon_output($vars)
 .autods-addon .autods-header h2{margin:0 0 6px;color:#fff;font-size:23px;font-weight:800;}
 .autods-addon .autods-header p{margin:0;color:rgba(255,255,255,.78);font-size:13px;}
 .autods-addon .autods-header-actions{display:flex;align-items:center;gap:14px;}
-.autods-addon .autods-header-icon{display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.15);font-size:28px;}
+.autods-addon .autods-header-icon{display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.92);}
 .autods-addon .autods-theme-switch{display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.15);}
 .autods-addon .autods-theme-btn{padding:5px 13px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.85);cursor:pointer;font-size:12px;font-weight:700;font-family:inherit;}
 .autods-addon .autods-theme-btn.on{background:#fff;color:#6d28d9;}
@@ -630,7 +640,7 @@ function autods_addon_output($vars)
 .autods-addon .panel{border-radius:14px;box-shadow:0 5px 18px rgba(15,23,42,.05);}
 .autods-addon .panel-heading{border-radius:13px 13px 0 0;background:#faf7ff;color:#4c1d95;}
 /* ---------- dark theme (data-theme on .autods-addon, like BotNotifier) ---------- */
-.autods-addon[data-theme="dark"]{color:#e2e8f0;background:#0f172a;border-radius:18px;padding:18px;}
+.autods-addon[data-theme="dark"]{color:#e2e8f0;}
 .autods-addon[data-theme="dark"] .autods-stat,.autods-addon[data-theme="dark"] .autods-card,.autods-addon[data-theme="dark"] .autods-log-card{background:#1e293b;border-color:#24324d;box-shadow:none;}
 .autods-addon[data-theme="dark"] .autods-card-header,.autods-addon[data-theme="dark"] table.table thead th,.autods-addon[data-theme="dark"] .autods-chip{background:#1e293b;border-color:#24324d;}
 .autods-addon[data-theme="dark"] .autods-card-header h3,.autods-addon[data-theme="dark"] .autods-stat-value,.autods-addon[data-theme="dark"] .autods-gauge-text,.autods-addon[data-theme="dark"] .autods-settings-header,.autods-addon[data-theme="dark"] .autods-logs-header,.autods-addon[data-theme="dark"] .autods-card-header p{color:#e2e8f0;}
@@ -668,7 +678,7 @@ function autods_addon_output($vars)
                 <button type="button" class="autods-theme-btn" data-mode="auto">خودکار</button>
             </div>
             <div class="autods-header-icon" title="AutoDS">
-                <svg viewBox="0 0 24 24" width="30" height="30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3 17L11 5L15 11L18 7L21 17H3Z" fill="currentColor"/></svg>
+                <img src="../modules/addons/autods_addon/logo.svg" alt="AutoDS logo" style="width:34px;height:34px;display:block;">
             </div>
         </div>
     </div>';
@@ -728,6 +738,7 @@ function autods_addon_output($vars)
         "logs"      => "لاگ‌ها",
         "webhooks"  => "وب‌هوک‌ها",
         "settings"  => "تنظیمات API",
+        "fieldmap"  => "نگاشت فیلدها",
         "panel"     => "پنل",
         "help"      => "راهنما",
         "about"     => "درباره",

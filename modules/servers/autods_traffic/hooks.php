@@ -19,6 +19,7 @@ require_once __DIR__ . "/lib/WebhookDeliveries.php";
 require_once __DIR__ . "/lib/TrafficRecords.php";
 require_once __DIR__ . "/lib/WebhookReceiver.php";
 require_once __DIR__ . "/lib/WebhookSender.php";
+require_once __DIR__ . "/lib/FieldMap.php";
 
 add_hook("AfterModuleCreate", 1, function (array $params) {
     AutodsOutbox::enqueue("create", (int)$params["serviceid"], AutodsMapper::payloadFor("create", $params));
@@ -31,8 +32,16 @@ add_hook("AfterModuleCreate", 1, function (array $params) {
             (int)($params["userid"] ?? $params["clientsdetails"]["userid"] ?? 0),
             (string)($params["domain"] ?? $params["configoption1"] ?? "")
         );
+        // Field mapping (admin-configured): fill the service record's
+        // attributes from the mapped product/custom/service fields when the
+        // admin mapped them — manual attributes are never overwritten.
+        $mapped = AutodsFieldMap::applyToRecord($params);
+        if ($mapped) {
+            AutodsServiceRecords::updateFields((int)$params["serviceid"], $mapped);
+        }
         AutodsModuleLog::log("actions",
-            "Service record created: " . ($record ? $record->autods_service_id : "?"),
+            "Service record created: " . ($record ? $record->autods_service_id : "?")
+            . ($mapped ? " — mapped fields: " . implode(",", array_keys($mapped)) : ""),
             (int)$params["serviceid"]);
         // Brief §9.17b: WHMCS -> AutoDS event push (never breaks creation).
         try {

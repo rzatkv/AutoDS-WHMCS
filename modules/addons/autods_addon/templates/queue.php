@@ -12,9 +12,6 @@ AutodsOutbox::ensureTable();
 $rows = Capsule::table(AutodsOutbox::tableName())
     ->orderByDesc("id")->limit(50)->get();
 ?>
-<a href="addonmodules.php?module=autods_addon&action=panel" class="btn btn-primary btn-sm">Panel</a>
-<a href="addonmodules.php?module=autods_addon&action=help" class="btn btn-default btn-sm">Help</a>
-<a href="addonmodules.php?module=autods_addon&action=about" class="btn btn-default btn-sm">About</a>
 <table class="table table-striped mt-3">
     <thead><tr><th>ID</th><th>Action</th><th>Service</th><th>Status</th><th>Attempts</th><th>Next attempt</th><th>Last error</th></tr></thead>
     <tbody>

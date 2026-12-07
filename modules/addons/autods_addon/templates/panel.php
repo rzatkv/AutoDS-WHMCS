@@ -59,9 +59,6 @@ if ($serviceId > 0) {
 }
 ?>
 <a href="addonmodules.php?module=autods_addon" class="btn btn-default btn-sm">Queue</a>
-<a href="addonmodules.php?module=autods_addon&action=help" class="btn btn-default btn-sm">Help</a>
-<a href="addonmodules.php?module=autods_addon&action=about" class="btn btn-default btn-sm">About</a>
-
 <?php if ($serviceId <= 0): ?>
     <form method="get" action="addonmodules.php" class="form-inline mt-3">
         <input type="hidden" name="module" value="autods_addon">
