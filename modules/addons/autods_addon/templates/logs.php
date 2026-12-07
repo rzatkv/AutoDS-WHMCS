@@ -35,31 +35,31 @@ $categoryColors = [
 ?>
 <div class="autods-logs">
     <div class="autods-logs-header">
-        <h3>Module logs</h3>
-        <p>Every module event, categorized — filter by category or search the messages.</p>
+        <h3>لاگ‌های ماژول</h3>
+        <p>همهٔ رویدادهای ماژول با دسته‌بندی — بر اساس دسته فیلتر کنید یا پیام‌ها را جستجو کنید.</p>
     </div>
 
     <form method="get" action="addonmodules.php" class="autods-logs-filter">
         <input type="hidden" name="module" value="autods_addon">
         <input type="hidden" name="action" value="logs">
         <div class="autods-chips">
-            <a href="addonmodules.php?module=autods_addon&action=logs" class="autods-chip <?= $activeCategory === "" ? "active" : "" ?>">All <span class="autods-chip-count"><?= (int)$totalAll ?></span></a>
+            <a href="addonmodules.php?module=autods_addon&action=logs" class="autods-chip <?= $activeCategory === "" ? "active" : "" ?>">همه <span class="autods-chip-count"><?= (int)$totalAll ?></span></a>
             <?php foreach (AutodsModuleLog::CATEGORIES as $cat): ?>
             <a href="addonmodules.php?module=autods_addon&action=logs&category=<?= $cat ?>" class="autods-chip <?= $activeCategory === $cat ? "active" : "" ?>" style="--chip-color: <?= $categoryColors[$cat] ?>">
-                <?= htmlspecialchars(AutodsModuleLog::CATEGORY_LABELS[$cat]["fa"]) ?> / <?= htmlspecialchars(AutodsModuleLog::CATEGORY_LABELS[$cat]["en"]) ?>
+                <?= htmlspecialchars(AutodsModuleLog::CATEGORY_LABELS[$cat]["fa"]) ?>
                 <span class="autods-chip-count"><?= (int)($counts[$cat] ?? 0) ?></span>
             </a>
             <?php endforeach; ?>
         </div>
         <div class="autods-logs-search">
-            <input type="text" name="q" class="form-control" placeholder="Search messages, service ID, client ID…" value="<?= htmlspecialchars($search) ?>">
-            <button type="submit" class="btn btn-primary">Search</button>
-            <?php if ($search !== ""): ?><a href="addonmodules.php?module=autods_addon&action=logs<?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?>" class="btn btn-default">Clear</a><?php endif; ?>
+            <input type="text" name="q" class="form-control" placeholder="جستجوی پیام، شناسهٔ سرویس، شناسهٔ مشتری…" value="<?= htmlspecialchars($search) ?>">
+            <button type="submit" class="btn btn-primary">جستجو</button>
+            <?php if ($search !== ""): ?><a href="addonmodules.php?module=autods_addon&action=logs<?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?>" class="btn btn-default">پاک کردن</a><?php endif; ?>
         </div>
     </form>
 
     <?php if ($rows === []): ?>
-        <div class="autods-empty">No log entries<?= $activeCategory !== "" ? " in category “" . htmlspecialchars($activeCategory) . "”" : "" ?><?= $search !== "" ? " matching “" . htmlspecialchars($search) . "”" : "" ?>.</div>
+        <div class="autods-empty">رکوردی نیست<?= $activeCategory !== "" ? " in category “" . htmlspecialchars($activeCategory) . "”" : "" ?><?= $search !== "" ? " matching “" . htmlspecialchars($search) . "”" : "" ?>.</div>
     <?php else: ?>
     <div class="autods-log-list">
         <?php foreach ($rows as $row): ?>
@@ -70,11 +70,11 @@ $categoryColors = [
             </div>
             <div class="autods-log-message"><?= htmlspecialchars($row->message) ?></div>
             <div class="autods-log-meta">
-                <?php if ($row->whmcs_service_id): ?>Service <code><?= (int)$row->whmcs_service_id ?></code><?php endif; ?>
-                <?php if ($row->whmcs_client_id): ?>&middot; Client <code><?= (int)$row->whmcs_client_id ?></code><?php endif; ?>
+                <?php if ($row->whmcs_service_id): ?>سرویس <code><?= (int)$row->whmcs_service_id ?></code><?php endif; ?>
+                <?php if ($row->whmcs_client_id): ?>&middot; مشتری <code><?= (int)$row->whmcs_client_id ?></code><?php endif; ?>
                 <?php if (!empty($row->detail_json)): ?>
                 <details class="autods-log-detail">
-                    <summary>Detail</summary>
+                    <summary>جزئیات</summary>
                     <pre><?= htmlspecialchars($row->detail_json) ?></pre>
                 </details>
                 <?php endif; ?>
@@ -83,9 +83,9 @@ $categoryColors = [
         <?php endforeach; ?>
     </div>
     <div class="autods-pager">
-        <?php if ($page > 1): ?><a href="addonmodules.php?module=autods_addon&action=logs&page=<?= $page - 1 ?><?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?><?= $search !== "" ? "&q=" . urlencode($search) : "" ?>" class="btn btn-default btn-sm">← Newer</a><?php endif; ?>
-        <?php if (count($rows) === $perPage): ?><a href="addonmodules.php?module=autods_addon&action=logs&page=<?= $page + 1 ?><?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?><?= $search !== "" ? "&q=" . urlencode($search) : "" ?>" class="btn btn-default btn-sm">Older →</a><?php endif; ?>
-        <span class="text-muted">Page <?= $page ?></span>
+        <?php if ($page > 1): ?><a href="addonmodules.php?module=autods_addon&action=logs&page=<?= $page - 1 ?><?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?><?= $search !== "" ? "&q=" . urlencode($search) : "" ?>" class="btn btn-default btn-sm">← تازه‌تر</a><?php endif; ?>
+        <?php if (count($rows) === $perPage): ?><a href="addonmodules.php?module=autods_addon&action=logs&page=<?= $page + 1 ?><?= $activeCategory !== "" ? "&category=" . urlencode($activeCategory) : "" ?><?= $search !== "" ? "&q=" . urlencode($search) : "" ?>" class="btn btn-default btn-sm">قدیمی‌تر →</a><?php endif; ?>
+        <span class="text-muted">صفحه <?= $page ?></span>
     </div>
     <?php endif; ?>
 </div>

@@ -54,22 +54,22 @@ if ($serviceId > 0) {
             $ssoUrl = AutodsSso::panelUrl(rtrim($panelUrl, "/"), AutodsSso::mint(0, $serviceId, $secret));
         }
     } catch (\Throwable $e) {
-        $error = "Could not build the panel link. Check the addon Panel URL and module settings.";
+        $error = "ساخت لینک پنل ناموفق بود — Panel URL ادان و تنظیمات ماژول را بررسی کنید.";
     }
 }
 ?>
-<a href="addonmodules.php?module=autods_addon" class="btn btn-default btn-sm">Queue</a>
+<a href="addonmodules.php?module=autods_addon" class="btn btn-default btn-sm">صف خروجی</a>
 <?php if ($serviceId <= 0): ?>
     <form method="get" action="addonmodules.php" class="form-inline mt-3">
         <input type="hidden" name="module" value="autods_addon">
         <input type="hidden" name="action" value="panel">
         <div class="form-group">
-            <label for="autods-serviceid">Service ID</label>
-            <input type="number" min="1" class="form-control" id="autods-serviceid" name="serviceid" placeholder="e.g. 42" required>
+            <label for="autods-serviceid">شناسهٔ سرویس</label>
+            <input type="number" min="1" class="form-control" id="autods-serviceid" name="serviceid" placeholder="مثلاً 42" required>
         </div>
-        <button type="submit" class="btn btn-primary">Open panel</button>
+        <button type="submit" class="btn btn-primary">باز کردن پنل</button>
     </form>
-    <p class="text-muted mt-3">Enter a WHMCS service ID to open that service in the AutoDS panel (signed in as admin, no separate login).</p>
+    <p class="text-muted mt-3">شناسهٔ سرویس WHMCS را وارد کنید تا همان سرویس در پنل AutoDS باز شود (به‌عنوان ادمین، بدون ورود دوباره).</p>
 <?php elseif ($error !== null): ?>
     <div class="alert alert-danger mt-3"><?= htmlspecialchars($error) ?></div>
 <?php else: ?>

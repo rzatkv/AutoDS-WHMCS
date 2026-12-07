@@ -54,64 +54,64 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
 <div class="autods-webhooks">
     <div class="autods-logs-header">
         <h3>وب‌هوک‌ها — هر دو جهت</h3>
-        <p>AutoDS ↔ WHMCS usage pushes and event pushes, HMAC-signed like the existing WHMCS API.</p>
+        <p>پوش مصرف و رویدادها میان AutoDS و WHMCS، با همان امضای HMAC که در API موجود است.</p>
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>INCOMING — AutoDS → WHMCS (usage push, every <?= (int)$syncInterval ?> min)</strong></div>
+        <div class="panel-heading"><strong>ورودی — AutoDS → WHMCS (پوش مصرف، هر <?= (int)$syncInterval ?> min)</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=webhooks">
                 <input type="hidden" name="autods_save_webhooks_incoming" value="1">
-                <p>Copy this URL into the <strong>AutoDS outbound webhook settings</strong> (target URL):</p>
+                <p>این آدرس را در <strong>تنظیمات وب‌هوک خروجی پنل AutoDS</strong> (آدرس مقصد):</p>
                 <div class="input-group" style="max-width: 720px;">
                     <input type="text" class="form-control" readonly value="<?= htmlspecialchars($receiverUrl) ?>" onclick="this.select();">
-                    <span class="input-group-btn"><button type="button" class="btn btn-default" onclick="navigator.clipboard && navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($receiverUrl), ENT_QUOTES) ?>');">Copy</button></span>
+                    <span class="input-group-btn"><button type="button" class="btn btn-default" onclick="navigator.clipboard && navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($receiverUrl), ENT_QUOTES) ?>');">کپی</button></span>
                 </div>
                 <p class="text-muted" style="margin-top: 8px;">
-                    Expected event: <code>usage.push</code> (one delivery per service/customer, JSON body with
+                    رویداد مورد انتظار: <code>usage.push</code> (یک تحویل به‌ازای هر سرویس/مشتری، بدنهٔ JSON شامل
                     <code>service_public_id</code> / <code>whmcs_service_id</code>, <code>whmcs_client_id</code>,
-                    <code>bytes_total</code> for the window, <code>window_start</code>/<code>window_end</code>).<br>
-                    Signing: <code>HMAC-SHA256(secret, "POST|&lt;path&gt;|&lt;timestamp&gt;|&lt;nonce&gt;|&lt;sha256(body)&gt;")</code>
+                    <code>bytes_total</code> برای پنجرهٔ مصرف، <code>window_start</code>/<code>window_end</code>).<br>
+                    امضا: <code>HMAC-SHA256(secret, "POST|&lt;path&gt;|&lt;timestamp&gt;|&lt;nonce&gt;|&lt;sha256(body)&gt;")</code>
                     in headers <code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code>;
-                    timestamp ±300 s, nonce replay rejected. The secret is the module API secret from the module settings.
+                    timestamp ‎±۳۰۰ ثانیه، نانس تکراری رد می‌شود. رمز، module API secret from the module settings.
                     Signature failures are rejected (fail closed) and logged under category “webhook”.
                 </p>
-                <label><input type="checkbox" name="inbound_enabled" value="1" <?= $inboundEnabled ? "checked" : "" ?>> Accept incoming usage pushes</label><br>
+                <label><input type="checkbox" name="inbound_enabled" value="1" <?= $inboundEnabled ? "checked" : "" ?>> پذیرش پوش‌های مصرف ورودی</label><br>
                 <label style="margin-top: 8px;">فاصلهٔ پوش مصرف (دقیقه، ۱ تا ۶۰، پیش‌فرض ۵)
                     <input type="number" name="sync_interval_minutes" class="form-control input-sm" style="display: inline-block; width: 90px;" min="1" max="60" value="<?= (int)$syncInterval ?>">
                 </label>
                 <p class="text-muted">این فاصله سمت AutoDS تنظیم می‌شود — همین مقدار را در تنظیمات AutoDS هم بگذارید تا دو طرف یکی باشند.</p>
-                <button type="submit" class="btn btn-primary btn-sm">Save incoming settings</button>
+                <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات ورودی</button>
             </form>
         </div>
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>OUTGOING — WHMCS → AutoDS (event push to POST /api/v1/webhooks/inbound)</strong></div>
+        <div class="panel-heading"><strong>خروجی — WHMCS → AutoDS (پوش رویداد به POST /api/v1/webhooks/inbound)</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=webhooks">
                 <input type="hidden" name="autods_save_webhooks_outgoing" value="1">
-                <label><input type="checkbox" name="outbound_enabled" value="1" <?= $outboundEnabled ? "checked" : "" ?>> Enable outgoing event pushes</label>
+                <label><input type="checkbox" name="outbound_enabled" value="1" <?= $outboundEnabled ? "checked" : "" ?>> فعال‌سازی پوش رویدادهای خروجی</label>
                 <div style="margin-top: 10px;">
-                    <label>AutoDS inbound endpoint URL</label>
+                    <label>آدرس اندپوینت ورودی AutoDS</label>
                     <input type="url" name="outbound_url" class="form-control" style="max-width: 720px;" placeholder="<?= htmlspecialchars($outboundUrl) ?>" value="<?= $outboundUrlConfigured ? htmlspecialchars($outboundUrl) : "" ?>">
-                    <p class="text-muted">Leave empty to derive it from the AutoDS API base URL in module settings (<?= htmlspecialchars($outboundUrl) ?>).</p>
+                    <p class="text-muted">خالی بگذارید تا از آدرس پایهٔ API در تنظیمات ماژول ساخته شود (<?= htmlspecialchars($outboundUrl) ?>).</p>
                 </div>
                 <div>
-                    <label>Signing secret (override)</label>
+                    <label>رمز امضا (بازنویسی)</label>
                     <input type="password" name="outbound_secret" class="form-control" style="max-width: 720px;" placeholder="<?= $secretOverrideSet ? "override is set — leave empty to keep it" : "leave empty to use the module API secret" ?>" value="">
-                    <p class="text-muted">Empty = keep the current value (<?= $secretOverrideSet ? "an override is set" : "the module API secret from module settings" ?>). Only set an override when AutoDS expects a different webhook secret.</p>
-                    <?php if ($secretOverrideSet): ?><label><input type="checkbox" name="clear_secret_override" value="1"> Clear the override (go back to the module API secret)</label><?php endif; ?>
+                    <p class="text-muted">خالی = نگه داشتن مقدار فعلی (<?= $secretOverrideSet ? "an override is set" : "the module API secret from module settings" ?>). فقط وقتی AutoDS رمز وب‌هوک دیگری می‌خواهد تنظیمش کنید.</p>
+                    <?php if ($secretOverrideSet): ?><label><input type="checkbox" name="clear_secret_override" value="1"> حذف بازنویسی (بازگشت به رمز API ماژول)</label><?php endif; ?>
                 </div>
-                <label>Events to send</label>
+                <label>رویدادهای ارسالی</label>
                 <div>
                     <?php foreach (AutodsModuleSettings::OUTBOUND_EVENTS as $ev): ?>
                     <label style="margin-inline-end: 16px;"><input type="checkbox" name="event_<?= $ev ?>" value="1" <?= AutodsModuleSettings::isOutboundEventEnabled($ev) ? "checked" : "" ?>>
                         <?= htmlspecialchars(AutodsModuleSettings::OUTBOUND_EVENT_LABELS[$ev]["fa"]) ?> / <?= htmlspecialchars(AutodsModuleSettings::OUTBOUND_EVENT_LABELS[$ev]["en"]) ?> (<code><?= $ev ?></code>)</label><br>
                     <?php endforeach; ?>
                 </div>
-                <p class="text-muted">Signing: same scheme as the WHMCS API (<code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code> over <code>POST|path|timestamp|nonce|sha256(body)</code>), up to 3 attempts with backoff. Every send is logged under category “webhook”.</p>
-                <button type="submit" class="btn btn-primary btn-sm">Save outgoing settings</button>
+                <p class="text-muted">امضا: same scheme as the WHMCS API (<code>X-AutoDS-Timestamp</code> / <code>X-AutoDS-Nonce</code> / <code>X-AutoDS-Signature</code> over <code>POST|path|timestamp|nonce|sha256(body)</code>)، حداکثر ۳ تلاش با فاصلهٔ تدریجی. هر ارسال با دستهٔ «webhook» لاگ می‌شود.</p>
+                <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات خروجی</button>
             </form>
             <form method="post" action="addonmodules.php?module=autods_addon&action=webhooks" style="margin-top: 10px;">
                 <input type="hidden" name="autods_test_webhook" value="1">
@@ -121,7 +121,7 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
         </div>
     </div>
 
-    <h4>Delivery log — both directions</h4>
+    <h4>لاگ تحویل — هر دو جهت</h4>
     <div class="btn-group" style="margin-bottom: 10px;">
         <a href="addonmodules.php?module=autods_addon&action=webhooks" class="btn btn-sm <?= $dirFilter === "" ? "btn-primary" : "btn-default" ?>">Both</a>
         <a href="addonmodules.php?module=autods_addon&action=webhooks&dir=inbound" class="btn btn-sm <?= $dirFilter === "inbound" ? "btn-primary" : "btn-default" ?>">Incoming (AutoDS → WHMCS)</a>

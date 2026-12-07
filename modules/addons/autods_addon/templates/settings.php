@@ -32,28 +32,28 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
 <div class="autods-settings">
     <div class="autods-settings-header">
         <h3>تنظیمات اتصال API</h3>
-        <p>The three keys the module uses to call the AutoDS API — set them once here and every part of the module (provisioning, cron, addon panel, webhooks) uses them.</p>
+        <p>سه کلیدی که ماژول برای تماس با API پنل AutoDS لازم دارد — یک‌بار اینجا تنظیم کنید؛ همهٔ بخش‌های ماژول (provisioning، کرون، ادان، وب‌هوک‌ها) از همین‌ها استفاده می‌کنند.</p>
     </div>
 
     <?php if (!$allSet): ?>
-    <div class="alert alert-warning"><strong>API connection not configured yet.</strong>
-        Until all three values below are set, the module cannot call the AutoDS API:
+    <div class="alert alert-warning"><strong>اتصال API هنوز تنظیم نشده است.</strong>
+        تا هر سه مقدار زیر تنظیم نشوند، ماژول نمی‌تواند API پنل را صدا بزند:
         provisioning fails with a clear "missing key" message, the DailyCronJob hook logs-and-skips,
         and the addon client / panel SSO are unavailable. Fill in the three fields and save.</div>
     <?php endif; ?>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>Current status</strong></div>
+        <div class="panel-heading"><strong>وضعیت فعلی</strong></div>
         <div class="panel-body">
             <table class="table" style="margin-bottom: 0; max-width: 720px;">
                 <tbody>
                     <tr>
-                        <td style="width: 180px;">API base URL</td>
+                        <td style="width: 180px;">آدرس پایهٔ API</td>
                         <td><span class="label label-<?= $apiBaseUrl !== "" ? "success" : "default" ?>"><?= $apiBaseUrl !== "" ? "set" : "not set" ?></span></td>
                         <td><?= $apiBaseUrl !== "" ? htmlspecialchars($apiBaseUrl) : "<span class=\"text-muted\">—</span>" ?></td>
                     </tr>
                     <tr>
-                        <td>API secret</td>
+                        <td>رمز API (HMAC)</td>
                         <td><span class="label label-<?= $apiSecretSet ? "success" : "default" ?>"><?= $apiSecretSet ? "set" : "not set" ?></span></td>
                         <td><?= $apiSecretSet ? "<span class=\"text-muted\">•••••••• — value never displayed</span>" : "<span class=\"text-muted\">—</span>" ?></td>
                     </tr>
@@ -68,31 +68,31 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>Connection values</strong></div>
+        <div class="panel-heading"><strong>مقادیر اتصال</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=settings">
                 <input type="hidden" name="autods_save_api_connection" value="1">
                 <div style="margin-bottom: 12px;">
                     <label>آدرس پایهٔ API</label>
                     <input type="url" name="api_base_url" class="form-control" style="max-width: 720px;" placeholder="https://autods.example.com" value="<?= htmlspecialchars($apiBaseUrl) ?>" required>
-                    <p class="text-muted">The AutoDS API base URL (http or https, with a host). The <code>/api/v1</code> prefix is added by the module. The outgoing webhook endpoint is derived from this value when no explicit URL is set on the Webhooks page.</p>
+                    <p class="text-muted">آدرس پایهٔ API پنل AutoDS (با http یا https و نام میزبان). پیشوند <code>/api/v1</code> را خود ماژول اضافه می‌کند. اگر در صفحهٔ وب‌هوک‌ها آدرس صریحی نداده باشید، مقصد وب‌هوک خروجی از همین مقدار ساخته می‌شود.</p>
                 </div>
                 <div style="margin-bottom: 12px;">
-                    <label>API secret</label>
+                    <label>رمز API (HMAC)</label>
                     <input type="password" name="api_secret" class="form-control" style="max-width: 720px;" placeholder="<?= $apiSecretSet ? "secret is set — leave empty to keep it" : "enter the shared HMAC secret" ?>" value="" autocomplete="new-password">
-                    <p class="text-muted">The shared HMAC secret for the AutoDS API. It is never displayed back — leave the field empty to keep the stored secret, enter a new value to replace it.<?= $apiSecretSet ? "" : " No secret is stored yet, so this field is required." ?></p>
+                    <p class="text-muted">رمز مشترک HMAC برای API پنل AutoDS. هرگز نمایش داده نمی‌شود — خالی بگذارید تا رمز فعلی بماند؛ مقدار جدید وارد کنید تا جایگزین شود.<?= $apiSecretSet ? "" : " هنوز رمزی ذخیره نشده، پس این فیلد الزامی است." ?></p>
                 </div>
                 <div style="margin-bottom: 12px;">
                     <label>شناسهٔ کلید API</label>
                     <input type="text" name="api_key_id" class="form-control" style="max-width: 720px;" placeholder="ak_…" value="<?= htmlspecialchars($apiKeyId) ?>" required>
-                    <p class="text-muted">The API key id issued in the AutoDS panel (starts with <code>ak_</code>). It is sent as the <code>X-API-Key</code> header on every API call; the backend looks the HMAC secret up by this id.</p>
+                    <p class="text-muted">شناسهٔ کلید API که در پنل AutoDS صادر می‌شود (با <code>ak_</code> شروع می‌شود). در هر تماس به‌عنوان هدر <code>X-API-Key</code> فرستاده می‌شود؛ بک‌اند رمز HMAC را با همین شناسه پیدا می‌کند.</p>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm">Save API connection settings</button>
+                <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات اتصال</button>
             </form>
         </div>
     </div>
 
-    <p class="text-muted">Where these values are used: the provisioning module (<code>autods_traffic</code>), the DailyCronJob hook (outbox flush), the addon client, the admin panel SSO, and the webhook sender/receiver. They are read from <code>mod_autods_settings</code> only — never from the WHMCS server record.</p>
+    <p class="text-muted">این مقادیر کجا مصرف می‌شوند: ماژول provisioning (<code>autods_traffic</code>)، هوک کرون روزانه (flush صف خروجی)، کلاینت ادان، SSO پنل ادمین، و فرستنده/گیرندهٔ وب‌هوک. فقط از <code>mod_autods_settings</code> خوانده می‌شوند — هرگز از رکورد سرور WHMCS.</p>
 </div>
 
 <style>

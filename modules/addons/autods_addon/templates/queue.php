@@ -13,14 +13,14 @@ $rows = Capsule::table(AutodsOutbox::tableName())
     ->orderByDesc("id")->limit(50)->get();
 ?>
 <table class="table table-striped mt-3">
-    <thead><tr><th>ID</th><th>Action</th><th>Service</th><th>Status</th><th>Attempts</th><th>Next attempt</th><th>Last error</th></tr></thead>
+    <thead><tr><th>شناسه</th><th>اقدام</th><th>سرویس</th><th>وضعیت</th><th>تلاش‌ها</th><th>تلاش بعدی</th><th>آخرین خطا</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $row): ?>
         <tr>
             <td><?= (int)$row->id ?></td>
             <td><?= htmlspecialchars($row->action) ?></td>
             <td><?= (int)$row->serviceid ?></td>
-            <td><span class="label label-<?= ['pending' => 'default', 'failed' => 'warning', 'dead' => 'danger', 'done' => 'success'][$row->status] ?? 'default' ?>"><?= htmlspecialchars($row->status) ?></span></td>
+            <td><span class="label label-<?= ['pending' => 'default', 'failed' => 'warning', 'dead' => 'danger', 'done' => 'success'][$row->status] ?? 'default' ?>"><?= ['pending'=>'در انتظار','failed'=>'ناموفق','dead'=>'ازکارافتاده','done'=>'انجام‌شده'][$row->status] ?? htmlspecialchars($row->status) ?></span></td>
             <td><?= (int)$row->attempts ?></td>
             <td><?= htmlspecialchars($row->next_attempt_at ?? '-') ?></td>
             <td><?= htmlspecialchars(substr((string)$row->last_error, 0, 80)) ?></td>

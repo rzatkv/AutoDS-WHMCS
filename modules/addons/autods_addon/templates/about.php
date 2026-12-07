@@ -25,7 +25,7 @@
         ?></td></tr>
         <tr><th>سازگاری WHMCS</th><td>8.13.1</td></tr>
         <tr><th>سازنده</th><td>داده پرداز فرهنگ ایلیا — واحد شبکه و دیتاسنتر</td></tr>
-        <tr><th>ارتباط با AutoDS</th><td>HTTPS + HMAC-SHA256 + Idempotency-Key + IP Whitelist</td></tr>
+        <tr><th>ارتباط با AutoDS</th><td>HTTPS + امضای HMAC-SHA256 + کلید Idempotency + فهرست مجاز IP</td></tr>
         <tr><th>دوره‌ها</th><td>ماهانه، سه‌ماهه، شش‌ماهه، سالانه — تقویمی، بر اساس nextduedate</td></tr>
     </table>
 </div>

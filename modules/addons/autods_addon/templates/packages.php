@@ -20,21 +20,21 @@ $editPackage = $editId > 0 ? AutodsPackages::get($editId) : null;
 $packages = AutodsPackages::all();
 ?>
 <div class="autods-packages">
-    <h3>Traffic packages, VAT &amp; currency</h3>
+    <h3>پکیج‌های ترافیک، مالیات و ارز</h3>
 
     <?php if ($currency === null): ?>
-    <div class="alert alert-warning"><strong>Currency not chosen yet.</strong>
-        Please choose the currency below (تومان or ریال) — packages cannot be saved and traffic purchases stay blocked until you do. There is no default currency.</div>
+    <div class="alert alert-warning"><strong>ارز هنوز انتخاب نشده است.</strong>
+        ارز را در فرم زیر انتخاب کنید (تومان یا ریال) — تا انتخاب نشود، پکیج‌ها ذخیره نمی‌شوند و خرید ترافیک مسدود است. ارز پیش‌فرض وجود ندارد.</div>
     <?php endif; ?>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>Currency &amp; VAT</strong></div>
+        <div class="panel-heading"><strong>ارز و مالیات</strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages" class="form-inline">
                 <input type="hidden" name="autods_save_settings" value="1">
-                <label>Currency
+                <label>ارز
                     <select name="currency" class="form-control" required>
-                        <option value="">— choose —</option>
+                        <option value="">— انتخاب کنید —</option>
                         <?php foreach (AutodsModuleSettings::CURRENCIES as $code => $label): ?>
                         <option value="<?= $code ?>" <?= $currency === $code ? "selected" : "" ?>><?= $label ?> (<?= $code ?>)</option>
                         <?php endforeach; ?>
@@ -42,46 +42,46 @@ $packages = AutodsPackages::all();
                 </label>
                 <label style="margin-inline-start: 16px;">
                     <input type="checkbox" name="vat_enabled" value="1" <?= $vatEnabled ? "checked" : "" ?>>
-                    Add 10% VAT (مالیات بر ارزش افزوده) to package amounts
+                    افزودن ۱۰٪ مالیات بر ارزش افزوده به مبالغ پکیج‌ها
                 </label>
-                <button type="submit" class="btn btn-primary btn-sm">Save settings</button>
+                <button type="submit" class="btn btn-primary btn-sm">ذخیرهٔ تنظیمات</button>
             </form>
-            <p class="text-muted">When VAT is on, displayed and charged amounts include 10% VAT and the breakdown shows the VAT line. Current currency: <strong><?= $currency !== null ? htmlspecialchars(AutodsModuleSettings::CURRENCIES[$currency]) : "— not chosen —" ?></strong></p>
+            <p class="text-muted">وقتی مالیات روشن است، مبالغ نمایش و کسر شامل ۱۰٪ مالیات است و تفکیک، ردیف مالیات را نشان می‌دهد. ارز فعلی: <strong><?= $currency !== null ? htmlspecialchars(AutodsModuleSettings::CURRENCIES[$currency]) : "— not chosen —" ?></strong></p>
         </div>
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong>Customer visibility — what customers can see</strong></div>
+        <div class="panel-heading"><strong>نمایش به مشتری — چه چیزهایی دیده شود</strong></div>
         <div class="panel-body">
-            <p class="text-muted">Three separate switches (defaults ON). When a switch is OFF, that item is not rendered for the customer at all — no section, no empty shell — and its data is not sent to the client area. The flags are also published by the backend (<code>GET /whmcs/module/settings</code>: <code>show_usage_graph</code> / <code>show_usage_log</code> / <code>show_purchase_log</code>); the backend value wins when reachable, these local values are the fallback.</p>
+            <p class="text-muted">سه کلید جداگانه (پیش‌فرض: روشن). وقتی کلیدی خاموش است، آن بخش اصلاً برای مشتری رندر نمی‌شود — نه بخش، نه پوستهٔ خالی — و داده‌اش به ناحیهٔ کاربری نمی‌رود. این مقادیر ذخیرهٔ محلی ماژول‌اند و منبع نمایش به مشتری همین‌جاست.</p>
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages">
                 <input type="hidden" name="autods_save_visibility" value="1">
-                <label style="display: block;"><input type="checkbox" name="show_usage_graph" value="1" <?= AutodsModuleSettings::isShowUsageGraph() ? "checked" : "" ?>> Show usage graph to customers (نمودار مصرف)</label>
-                <label style="display: block;"><input type="checkbox" name="show_usage_log" value="1" <?= AutodsModuleSettings::isShowUsageLog() ? "checked" : "" ?>> Show usage log to customers (لاگ مصرف)</label>
-                <label style="display: block;"><input type="checkbox" name="show_purchase_log" value="1" <?= AutodsModuleSettings::isShowPurchaseLog() ? "checked" : "" ?>> Show purchase log to customers (لاگ خریدها)</label>
-                <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 8px;">Save visibility</button>
+                <label style="display: block;"><input type="checkbox" name="show_usage_graph" value="1" <?= AutodsModuleSettings::isShowUsageGraph() ? "checked" : "" ?>> نمودار مصرف برای مشتری نشان داده شود</label>
+                <label style="display: block;"><input type="checkbox" name="show_usage_log" value="1" <?= AutodsModuleSettings::isShowUsageLog() ? "checked" : "" ?>> لاگ مصرف برای مشتری نشان داده شود</label>
+                <label style="display: block;"><input type="checkbox" name="show_purchase_log" value="1" <?= AutodsModuleSettings::isShowPurchaseLog() ? "checked" : "" ?>> لاگ خریدها برای مشتری نشان داده شود</label>
+                <button type="submit" class="btn btn-primary btn-sm" style="margin-top: 8px;">ذخیرهٔ نمایش</button>
             </form>
         </div>
     </div>
 
     <div class="panel panel-default">
-        <div class="panel-heading"><strong><?= $editPackage ? "Edit package" : "Add package" ?></strong></div>
+        <div class="panel-heading"><strong><?= $editPackage ? "ویرایش پکیج" : "افزودن پکیج" ?></strong></div>
         <div class="panel-body">
             <form method="post" action="addonmodules.php?module=autods_addon&action=packages" class="form-inline">
                 <input type="hidden" name="autods_save_package" value="1">
                 <input type="hidden" name="package_id" value="<?= $editPackage ? (int)$editPackage->id : 0 ?>">
-                <input type="text" name="name" class="form-control input-sm" placeholder="Package name" value="<?= $editPackage ? htmlspecialchars($editPackage->name) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <input type="number" step="0.01" min="0.01" name="traffic_gb" class="form-control input-sm" placeholder="Traffic (GB)" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->traffic_gb) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <input type="number" step="0.01" min="0" name="price" class="form-control input-sm" placeholder="Price (base)" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->price) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
-                <label><input type="checkbox" name="active" value="1" <?= !$editPackage || $editPackage->active ? "checked" : "" ?> <?= $currency === null ? "disabled" : "" ?>> Active</label>
-                <button type="submit" class="btn btn-primary btn-sm" <?= $currency === null ? "disabled" : "" ?>><?= $editPackage ? "Save changes" : "Add package" ?></button>
-                <?php if ($editPackage): ?><a href="addonmodules.php?module=autods_addon&action=packages" class="btn btn-default btn-sm">Cancel</a><?php endif; ?>
+                <input type="text" name="name" class="form-control input-sm" placeholder="نام پکیج" value="<?= $editPackage ? htmlspecialchars($editPackage->name) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
+                <input type="number" step="0.01" min="0.01" name="traffic_gb" class="form-control input-sm" placeholder="ترافیک (GB)" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->traffic_gb) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
+                <input type="number" step="0.01" min="0" name="price" class="form-control input-sm" placeholder="قیمت پایه" value="<?= $editPackage ? htmlspecialchars((string)$editPackage->price) : "" ?>" required <?= $currency === null ? "disabled" : "" ?>>
+                <label><input type="checkbox" name="active" value="1" <?= !$editPackage || $editPackage->active ? "checked" : "" ?> <?= $currency === null ? "disabled" : "" ?>> فعال</label>
+                <button type="submit" class="btn btn-primary btn-sm" <?= $currency === null ? "disabled" : "" ?>><?= $editPackage ? "ذخیرهٔ تغییرات" : "افزودن پکیج" ?></button>
+                <?php if ($editPackage): ?><a href="addonmodules.php?module=autods_addon&action=packages" class="btn btn-default btn-sm">انصراف</a><?php endif; ?>
             </form>
         </div>
     </div>
 
     <table class="table table-striped">
-        <thead><tr><th>ID</th><th>Name</th><th>Traffic (GB)</th><th>Base price</th><th>VAT (10%)</th><th>Total</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>شناسه</th><th>نام</th><th>ترافیک (GB)</th><th>قیمت پایه</th><th>مالیات (۱۰٪)</th><th>جمع</th><th>وضعیت</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($packages as $pkg): ?>
             <?php $bd = AutodsPackages::breakdown($pkg); ?>
@@ -95,17 +95,17 @@ $packages = AutodsPackages::all();
                 <td><?= ($pkg->expiry_policy ?? "period") === "none" ? "بدون انقضا" : "تا پایان دورهٔ سرویس" ?></td>
                 <td><span class="label label-<?= $pkg->active ? "success" : "default" ?>"><?= $pkg->active ? "فعال" : "غیرفعال" ?></span></td>
                 <td>
-                    <a href="addonmodules.php?module=autods_addon&action=packages&edit=<?= (int)$pkg->id ?>" class="btn btn-default btn-xs">Edit</a>
-                    <form method="post" action="addonmodules.php?module=autods_addon&action=packages" style="display: inline;" onsubmit="return confirm('Delete this package?');">
+                    <a href="addonmodules.php?module=autods_addon&action=packages&edit=<?= (int)$pkg->id ?>" class="btn btn-default btn-xs">ویرایش</a>
+                    <form method="post" action="addonmodules.php?module=autods_addon&action=packages" style="display: inline;" onsubmit="return confirm('این پکیج حذف شود؟');">
                         <input type="hidden" name="autods_delete_package" value="1">
                         <input type="hidden" name="package_id" value="<?= (int)$pkg->id ?>">
-                        <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+                        <button type="submit" class="btn btn-danger btn-xs">حذف</button>
                     </form>
                 </td>
             </tr>
         <?php endforeach; ?>
         <?php if ($packages === []): ?>
-            <tr><td colspan="9" class="text-muted">No packages yet — add the first one above.</td></tr>
+            <tr><td colspan="9" class="text-muted">هنوز پکیجی نیست — اولین پکیج را از فرم بالا اضافه کنید.</td></tr>
         <?php endif; ?>
         </tbody>
     </table>

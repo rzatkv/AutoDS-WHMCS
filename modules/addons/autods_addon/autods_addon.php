@@ -659,6 +659,15 @@ function autods_addon_output($vars)
 .autods-addon[data-theme="dark"] .form-control,.autods-addon[data-theme="dark"] select,.autods-addon[data-theme="dark"] textarea{background:#111a2e;border-color:#24324d;color:#e2e8f0;}
 .autods-addon[data-theme="dark"] .btn-default{background:#1e293b;border-color:#24324d;color:#e2e8f0;}
 .autods-addon[data-theme="dark"] label,.autods-addon[data-theme="dark"] .help-block,.autods-addon[data-theme="dark"] .text-muted{color:#cbd5e1;}
+.autods-addon[data-theme="dark"] table.table-striped>tbody>tr:nth-of-type(odd){background-color:#111a2e;}
+.autods-addon[data-theme="dark"] table.table-striped>tbody>tr:nth-of-type(even),.autods-addon[data-theme="dark"] table.table>tbody>tr{background-color:#1e293b;}
+.autods-addon[data-theme="dark"] .alert-info{background:#111a2e;border-color:#24324d;color:#93c5fd;}
+.autods-addon[data-theme="dark"] .alert-success{background:#0d3320;border-color:#14532d;color:#86efac;}
+.autods-addon[data-theme="dark"] .alert-warning{background:#332511;border-color:#533b14;color:#fcd34d;}
+.autods-addon[data-theme="dark"] .alert-danger{background:#331414;border-color:#531a1a;color:#fca5a5;}
+.autods-addon[data-theme="dark"] .autods-logs-header,.autods-addon[data-theme="dark"] .autods-settings-header{color:#e2e8f0;}
+.autods-addon[data-theme="dark"] a{color:#c4b5fd;}
+.autods-addon[data-theme="dark"] .btn-primary{background:#7b2ff7;border-color:#7b2ff7;color:#fff;}
 .autods-addon[data-theme="dark"] code,.autods-addon[data-theme="dark"] pre{background:#111a2e;color:#e2e8f0;}
 </style>
 <?php
