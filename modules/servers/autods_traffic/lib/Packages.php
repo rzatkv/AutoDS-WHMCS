@@ -20,15 +20,24 @@ class AutodsPackages
         if (!class_exists(\WHMCS\Database\Capsule::class)) {
             return;
         }
-        if (\WHMCS\Database\Capsule::schema()->hasTable(self::TABLE)) {
+        $schema = \WHMCS\Database\Capsule::schema();
+        if ($schema->hasTable(self::TABLE)) {
+            // Self-heal (expiry policy round): older installs get the
+            // column added on the first view after the upgrade.
+            if (!$schema->hasColumn(self::TABLE, "expiry_policy")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->string("expiry_policy", 10)->default("period");
+                });
+            }
             return;
         }
-        \WHMCS\Database\Capsule::schema()->create(self::TABLE, function ($table) {
+        $schema->create(self::TABLE, function ($table) {
             $table->increments("id");
             $table->string("name", 120);
             $table->decimal("traffic_gb", 12, 2);
             $table->decimal("price", 14, 2); // base price, admin-chosen currency
             $table->boolean("active")->default(true);
+            $table->string("expiry_policy", 10)->default("period"); // period|none
             $table->timestamps();
         });
     }
@@ -57,8 +66,14 @@ class AutodsPackages
         return $row ?: null;
     }
 
+    /** Normalise the expiry policy ("period" | "none"). */
+    public static function expiryPolicy(?string $policy): string
+    {
+        return $policy === "none" ? "none" : "period";
+    }
+
     /** Create a package. Returns the new id, or 0 on validation failure. */
-    public static function create(string $name, float $trafficGb, float $price, bool $active = true): int
+    public static function create(string $name, float $trafficGb, float $price, bool $active = true, string $expiryPolicy = "period"): int
     {
         if (trim($name) === "" || $trafficGb <= 0 || $price < 0) {
             return 0;
@@ -70,13 +85,14 @@ class AutodsPackages
             "traffic_gb" => $trafficGb,
             "price" => $price,
             "active" => $active ? 1 : 0,
+            "expiry_policy" => self::expiryPolicy($expiryPolicy),
             "created_at" => $now,
             "updated_at" => $now,
         ]);
     }
 
     /** Update a package. Returns false on validation failure / missing row. */
-    public static function update(int $packageId, string $name, float $trafficGb, float $price, bool $active): bool
+    public static function update(int $packageId, string $name, float $trafficGb, float $price, bool $active, string $expiryPolicy = "period"): bool
     {
         if (trim($name) === "" || $trafficGb <= 0 || $price < 0) {
             return false;
@@ -89,6 +105,7 @@ class AutodsPackages
                 "traffic_gb" => $trafficGb,
                 "price" => $price,
                 "active" => $active ? 1 : 0,
+                "expiry_policy" => self::expiryPolicy($expiryPolicy),
                 "updated_at" => date("Y-m-d H:i:s"),
             ]);
         return $affected > 0;

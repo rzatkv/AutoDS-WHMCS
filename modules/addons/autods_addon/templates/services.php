@@ -39,7 +39,7 @@ $panelListsNote = $panelClient === null
         : "");
 ?>
 <div class="autods-services">
-    <h3>Service records <small>— separate table <code>mod_autods_service_records</code></small></h3>
+    <h3>رکوردهای سرویس <small>— جدول جداگانهٔ mod_autods_service_records</small></h3>
     <p class="text-muted">Every bought service gets an AutoDS service ID here, mapped to its WHMCS service and client. Fill in the fields below; saving a Shape value checks the device and applies the limit when it is not configured.</p>
 
     <form method="post" action="addonmodules.php?module=autods_addon&action=services" class="form-inline" style="margin-bottom: 14px;">

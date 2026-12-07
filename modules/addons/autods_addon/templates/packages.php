@@ -92,7 +92,8 @@ $packages = AutodsPackages::all();
                 <td><?= htmlspecialchars((string)$bd["base"]) ?> <?= htmlspecialchars(AutodsModuleSettings::currencyLabel()) ?></td>
                 <td><?= $bd["vat_rate"] > 0 ? htmlspecialchars((string)$bd["vat"]) . " " . htmlspecialchars(AutodsModuleSettings::currencyLabel()) : "—" ?></td>
                 <td><strong><?= htmlspecialchars((string)$bd["total"]) ?> <?= htmlspecialchars(AutodsModuleSettings::currencyLabel()) ?></strong></td>
-                <td><span class="label label-<?= $pkg->active ? "success" : "default" ?>"><?= $pkg->active ? "active" : "inactive" ?></span></td>
+                <td><?= ($pkg->expiry_policy ?? "period") === "none" ? "بدون انقضا" : "تا پایان دورهٔ سرویس" ?></td>
+                <td><span class="label label-<?= $pkg->active ? "success" : "default" ?>"><?= $pkg->active ? "فعال" : "غیرفعال" ?></span></td>
                 <td>
                     <a href="addonmodules.php?module=autods_addon&action=packages&edit=<?= (int)$pkg->id ?>" class="btn btn-default btn-xs">Edit</a>
                     <form method="post" action="addonmodules.php?module=autods_addon&action=packages" style="display: inline;" onsubmit="return confirm('Delete this package?');">
@@ -104,7 +105,7 @@ $packages = AutodsPackages::all();
             </tr>
         <?php endforeach; ?>
         <?php if ($packages === []): ?>
-            <tr><td colspan="8" class="text-muted">No packages yet — add the first one above.</td></tr>
+            <tr><td colspan="9" class="text-muted">No packages yet — add the first one above.</td></tr>
         <?php endif; ?>
         </tbody>
     </table>

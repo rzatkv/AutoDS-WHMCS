@@ -388,20 +388,21 @@ function autods_addon_handle_post(string $action): string
                 }
             } elseif (isset($_POST["autods_save_package"])) {
                 if (AutodsModuleSettings::getCurrency() === null) {
-                    $notice = "Choose a currency first — packages cannot be saved until the currency is set.";
+                    $notice = "اول ارز را انتخاب کنید — تا ارز تنظیم نشود پکیج ذخیره نمی‌شود.";
                 } else {
                     $packageId = (int)($_POST["package_id"] ?? 0);
+                    $policy = AutodsPackages::expiryPolicy((string)($_POST["expiry_policy"] ?? "period"));
                     $ok = $packageId > 0
-                        ? AutodsPackages::update($packageId, (string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]))
-                        : AutodsPackages::create((string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"])) > 0;
-                    $notice = $ok ? "Package saved." : "Package could not be saved — check the name, traffic amount (> 0) and price (>= 0).";
+                        ? AutodsPackages::update($packageId, (string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy)
+                        : AutodsPackages::create((string)$_POST["name"], (float)$_POST["traffic_gb"], (float)$_POST["price"], isset($_POST["active"]), $policy) > 0;
+                    $notice = $ok ? "پکیج ذخیره شد." : "پکیج ذخیره نشد — نام، حجم ترافیک (> 0) و قیمت (>= 0) را بررسی کنید.";
                     if ($ok) {
                         AutodsModuleLog::log("actions", "Traffic package saved: " . (string)$_POST["name"]);
                     }
                 }
             } elseif (isset($_POST["autods_delete_package"])) {
                 $deleted = AutodsPackages::delete((int)($_POST["package_id"] ?? 0));
-                $notice = $deleted ? "Package deleted." : "Package not found.";
+                $notice = $deleted ? "پکیج حذف شد." : "پکیج یافت نشد.";
             } elseif (isset($_POST["autods_save_visibility"])) {
                 foreach (["show_usage_graph", "show_usage_log", "show_purchase_log"] as $key) {
                     AutodsModuleSettings::setVisibility($key, isset($_POST[$key]));
@@ -739,6 +740,7 @@ function autods_addon_output($vars)
         "webhooks"  => "وب‌هوک‌ها",
         "settings"  => "تنظیمات API",
         "fieldmap"  => "نگاشت فیلدها",
+        "finance"   => "مالی خریدها",
         "panel"     => "پنل",
         "help"      => "راهنما",
         "about"     => "درباره",

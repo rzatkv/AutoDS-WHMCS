@@ -31,7 +31,7 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
 ?>
 <div class="autods-settings">
     <div class="autods-settings-header">
-        <h3>API connection settings</h3>
+        <h3>تنظیمات اتصال API</h3>
         <p>The three keys the module uses to call the AutoDS API — set them once here and every part of the module (provisioning, cron, addon panel, webhooks) uses them.</p>
     </div>
 
@@ -73,7 +73,7 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
             <form method="post" action="addonmodules.php?module=autods_addon&action=settings">
                 <input type="hidden" name="autods_save_api_connection" value="1">
                 <div style="margin-bottom: 12px;">
-                    <label>API base URL</label>
+                    <label>آدرس پایهٔ API</label>
                     <input type="url" name="api_base_url" class="form-control" style="max-width: 720px;" placeholder="https://autods.example.com" value="<?= htmlspecialchars($apiBaseUrl) ?>" required>
                     <p class="text-muted">The AutoDS API base URL (http or https, with a host). The <code>/api/v1</code> prefix is added by the module. The outgoing webhook endpoint is derived from this value when no explicit URL is set on the Webhooks page.</p>
                 </div>
@@ -83,7 +83,7 @@ $allSet = $apiBaseUrl !== "" && $apiSecretSet && $apiKeyId !== "";
                     <p class="text-muted">The shared HMAC secret for the AutoDS API. It is never displayed back — leave the field empty to keep the stored secret, enter a new value to replace it.<?= $apiSecretSet ? "" : " No secret is stored yet, so this field is required." ?></p>
                 </div>
                 <div style="margin-bottom: 12px;">
-                    <label>API key id</label>
+                    <label>شناسهٔ کلید API</label>
                     <input type="text" name="api_key_id" class="form-control" style="max-width: 720px;" placeholder="ak_…" value="<?= htmlspecialchars($apiKeyId) ?>" required>
                     <p class="text-muted">The API key id issued in the AutoDS panel (starts with <code>ak_</code>). It is sent as the <code>X-API-Key</code> header on every API call; the backend looks the HMAC secret up by this id.</p>
                 </div>

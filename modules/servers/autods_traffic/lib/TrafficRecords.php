@@ -21,7 +21,13 @@ class AutodsTrafficRecords
         if (!class_exists(\WHMCS\Database\Capsule::class)) {
             return;
         }
-        if (\WHMCS\Database\Capsule::schema()->hasTable(self::TABLE)) {
+        $schema = \WHMCS\Database\Capsule::schema();
+        if ($schema->hasTable(self::TABLE)) {
+            if (!$schema->hasColumn(self::TABLE, "expires_at")) {
+                $schema->table(self::TABLE, function ($table) {
+                    $table->timestamp("expires_at")->nullable();
+                });
+            }
             return;
         }
         \WHMCS\Database\Capsule::schema()->create(self::TABLE, function ($table) {
@@ -34,6 +40,7 @@ class AutodsTrafficRecords
             $table->decimal("amount_charged", 14, 2)->nullable();
             $table->string("currency", 10)->nullable();
             $table->string("source", 20)->default("api"); // api|local
+            $table->timestamp("expires_at")->nullable(); // package expiry (policy)
             $table->timestamp("created_at")->useCurrent();
             $table->index(["whmcs_service_id", "kind"]);
             $table->index("created_at");
@@ -46,7 +53,7 @@ class AutodsTrafficRecords
      *
      * @return array ["stored" => "api"|"local", "record" => array]
      */
-    public static function record(?AutodsClient $client, int $whmcsServiceId, ?int $whmcsClientId, string $kind, float $amountGb, string $packageName = "", ?float $amountCharged = null): array
+    public static function record(?AutodsClient $client, int $whmcsServiceId, ?int $whmcsClientId, string $kind, float $amountGb, string $packageName = "", ?float $amountCharged = null, ?string $expiresAt = null): array
     {
         $record = [
             "whmcs_service_id" => $whmcsServiceId,
@@ -56,6 +63,7 @@ class AutodsTrafficRecords
             "package_name" => $packageName,
             "amount_charged" => $amountCharged,
             "currency" => AutodsModuleSettings::getCurrency(),
+            "expires_at" => $expiresAt,
         ];
         if ($client !== null) {
             try {
@@ -88,6 +96,7 @@ class AutodsTrafficRecords
                 "package_name" => substr((string)$record["package_name"], 0, 120),
                 "amount_charged" => $record["amount_charged"],
                 "currency" => $record["currency"],
+                "expires_at" => $record["expires_at"],
                 "source" => "local",
                 "created_at" => date("Y-m-d H:i:s"),
             ]);

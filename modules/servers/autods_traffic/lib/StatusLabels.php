@@ -38,6 +38,16 @@ class AutodsStatusLabels
 
     public static function validRange(?string $range): string
     {
-        return $range !== null && isset(self::RANGES[$range]) ? $range : "daily";
+        if ($range === null) {
+            return "daily";
+        }
+        $range = strtolower(trim($range));
+        // Friendly aliases (Phase C): "hourly" == the backend's 6-hour window;
+        // 6m/1y are NOT backend ranges yet — the module maps nothing and the
+        // picker shows only the backend-supported set.
+        if ($range === "hourly" || $range === "ساعتی") {
+            $range = "6h";
+        }
+        return isset(self::RANGES[$range]) ? $range : "daily";
     }
 }

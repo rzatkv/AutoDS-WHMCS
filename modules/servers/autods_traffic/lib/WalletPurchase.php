@@ -139,9 +139,37 @@ class AutodsWalletPurchase
             return ["status" => "error", "message" => "کسر مبلغ از کیف پول ناموفق بود. لطفاً بعداً دوباره تلاش کنید. / The wallet debit failed. Please try again later."];
         }
 
+        // Expiry policy (Phase A): a package either stays valid until the
+        // END OF THE SERVICE PERIOD ("period") or never expires ("none").
+        // The period end comes from the AutoDS usage summary; when it is
+        // unreadable the expiry stays NULL (shown as "period end" later —
+        // never silently "no expiry").
+        $expiresAt = null;
+        $expiryNote = "";
+        if (($package->expiry_policy ?? "period") === "period") {
+            try {
+                $usage = $client !== null
+                    ? $client->call("GET", "/whmcs/services/{$whmcsServiceId}/usage", null, null, 15)
+                    : null;
+                $periodEnd = $usage["periodEnd"] ?? null;
+                if (is_string($periodEnd) && $periodEnd !== "") {
+                    $ts = strtotime($periodEnd);
+                    if ($ts !== false && $ts > time()) {
+                        $expiresAt = date("Y-m-d H:i:s", $ts);
+                    }
+                }
+            } catch (\Throwable $ignored) {
+                // period end unknown right now — expiry stays null
+            }
+            $expiryNote = $expiresAt !== null
+                ? "تا پایان دورهٔ سرویس"
+                : "تا پایان دورهٔ سرویس (پایان دوره ثبت نشد — بعداً در تب سرویس‌ها دیده می‌شود)";
+        } else {
+            $expiryNote = "بدون تاریخ انقضا";
+        }
         $record = AutodsTrafficRecords::record(
             $client, $whmcsServiceId, $whmcsClientId,
-            "purchase", (float)$package->traffic_gb, (string)$package->name, $total
+            "purchase", (float)$package->traffic_gb, (string)$package->name, $total, $expiresAt
         );
         AutodsModuleLog::log("purchases",
             "Traffic package purchased via wallet: {$package->name} ({$package->traffic_gb} GB)",
@@ -161,6 +189,8 @@ class AutodsWalletPurchase
             "new_balance" => $newBalance,
             "record" => $record,
             "currency" => $currency,
+            "expiry_note" => $expiryNote,
+            "expires_at" => $expiresAt,
         ];
     }
 }

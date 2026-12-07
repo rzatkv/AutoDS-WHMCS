@@ -20,7 +20,8 @@
             <div class="alert alert-success">{$purchaseResult.message}<br>
             بسته: {$purchaseResult.package->name} ({$purchaseResult.package->traffic_gb} GB)<br>
             مبلغ کسرشده: {$purchaseResult.charged} {$currencyLabel}<br>
-            موجودی جدید: {$purchaseResult.new_balance} {$currencyLabel}</div>
+            موجودی جدید: {$purchaseResult.new_balance} {$currencyLabel}<br>
+            اعتبار ترافیک: {if $purchaseResult.expires_at}{$purchaseResult.expires_at}{else}{$purchaseResult.expiry_note}{/if}</div>
         {elseif $purchaseResult.status == "insufficient"}
             <div class="alert alert-warning">{$purchaseResult.message}</div>
         {else}
@@ -55,7 +56,7 @@
         <h5>بسته‌های ترافیک</h5>
         {if $packages|@count > 0}
         <table class="table table-striped">
-            <thead><tr><th>بسته</th><th>ترافیک (GB)</th><th>مبلغ پایه</th>{if $vatEnabled}<th>مالیات (۱۰٪)</th>{/if}<th>مبلغ نهایی</th><th></th></tr></thead>
+            <thead><tr><th>بسته</th><th>ترافیک (GB)</th><th>مبلغ پایه</th>{if $vatEnabled}<th>مالیات (۱۰٪)</th>{/if}<th>مبلغ نهایی</th><th>اعتبار</th><th></th></tr></thead>
             <tbody>
             {foreach from=$packages item=pkg}
                 <tr>
@@ -64,6 +65,7 @@
                     <td>{$pkg->price} {$currencyLabel}</td>
                     {if $vatEnabled}<td>{$pkg->vatAmount} {$currencyLabel}</td>{/if}
                     <td><strong>{$pkg->totalAmount} {$currencyLabel}</strong></td>
+                    <td>{if $pkg->expiry_policy == "none"}بدون انقضا{else}تا پایان دورهٔ سرویس{/if}</td>
                     <td><a href="{$clientAreaUrlBase}autods_view=purchase&package={$pkg->id}" class="btn btn-primary btn-sm">انتخاب</a></td>
                 </tr>
             {/foreach}

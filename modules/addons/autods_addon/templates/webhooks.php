@@ -53,7 +53,7 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
 ?>
 <div class="autods-webhooks">
     <div class="autods-logs-header">
-        <h3>Webhooks — both directions</h3>
+        <h3>وب‌هوک‌ها — هر دو جهت</h3>
         <p>AutoDS ↔ WHMCS usage pushes and event pushes, HMAC-signed like the existing WHMCS API.</p>
     </div>
 
@@ -77,10 +77,10 @@ $deliveries = AutodsWebhookDeliveries::list($dirFilter === "" ? null : $dirFilte
                     Signature failures are rejected (fail closed) and logged under category “webhook”.
                 </p>
                 <label><input type="checkbox" name="inbound_enabled" value="1" <?= $inboundEnabled ? "checked" : "" ?>> Accept incoming usage pushes</label><br>
-                <label style="margin-top: 8px;">Sync interval (minutes, 1–60, default 5)
+                <label style="margin-top: 8px;">فاصلهٔ پوش مصرف (دقیقه، ۱ تا ۶۰، پیش‌فرض ۵)
                     <input type="number" name="sync_interval_minutes" class="form-control input-sm" style="display: inline-block; width: 90px;" min="1" max="60" value="<?= (int)$syncInterval ?>">
                 </label>
-                <p class="text-muted">The interval is the AutoDS-side dispatch interval — set the same value in the AutoDS settings so both sides agree.</p>
+                <p class="text-muted">این فاصله سمت AutoDS تنظیم می‌شود — همین مقدار را در تنظیمات AutoDS هم بگذارید تا دو طرف یکی باشند.</p>
                 <button type="submit" class="btn btn-primary btn-sm">Save incoming settings</button>
             </form>
         </div>

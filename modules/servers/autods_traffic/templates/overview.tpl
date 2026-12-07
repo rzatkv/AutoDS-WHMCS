@@ -80,7 +80,7 @@
     <h4>لاگ خریدها</h4>
     {if $purchaseLog|@count > 0}
     <table class="table table-condensed">
-        <thead><tr><th>تاریخ</th><th>بسته</th><th>مقدار (GB)</th><th>مبلغ</th></tr></thead>
+        <thead><tr><th>تاریخ</th><th>بسته</th><th>مقدار (GB)</th><th>مبلغ</th><th>تاریخ انقضا</th></tr></thead>
         <tbody>
         {foreach from=$purchaseLog item=row}
             <tr>
@@ -88,6 +88,7 @@
                 <td>{$row.package_name|default:'—'}</td>
                 <td>{$row.amount_gb}</td>
                 <td>{if $row.amount_charged}{$row.amount_charged} {$row.currency|default:$currencyLabel}{else}—{/if}</td>
+                <td>{if $row.expires_at}{$row.expires_at}{else}تا پایان دورهٔ سرویس{/if}</td>
             </tr>
         {/foreach}
         </tbody>
