@@ -759,21 +759,22 @@ function autods_traffic_AdminSingleSignOn(array $params): array
  * with nowhere to type — the admin could only fill them in the addon
  * Services tab. The 10 per-service fields below are now HTML inputs
  * (indices 0–10 are the contract with AdminServicesTabFieldsSave).
- * Owner order 2026-12-08: Router device and Service interface are
- * DROPDOWNS from the live panel device list (GET /whmcs/devices via
- * AutodsPanelLists::devices, cached 1h), never typed freehand — the
- * same source and the same option values as the addon Services tab
- * edit form. The saved value is kept as an extra option when it is no
- * longer in the list, so saving the page never wipes it. Only when
- * the panel has never returned a device list do the two fields fall
- * back to text inputs (addon pattern — there is nothing to pick from).
+ * Owner order 2026-12-08: Router device is a DROPDOWN from the live
+ * panel device list (GET /whmcs/devices via AutodsPanelLists::devices,
+ * cached 1h) — the same source and option values as the addon Services
+ * tab edit form. The saved value is kept as an extra option when it is
+ * no longer in the list, so saving the page never wipes it. Only when
+ * the panel has never returned a device list does the router fall back
+ * to a text input (addon pattern — there is nothing to pick from).
+ * Service interface is FREE TEXT the admin types (owner correction
+ * 2026-12-08 ~12:50) — never a dropdown.
  * The usage/stat rows stay info-only on purpose.
  */
 function autods_traffic_AdminServicesTabFields(array $params): array
 {
     $serviceId = (int)($params["serviceid"] ?? 0);
     $record = AutodsServiceRecords::getByWhmcsServiceId($serviceId);
-    // Live device list for the two dropdowns below (cached copy when
+    // Live device list for the router dropdown below (cached copy when
     // the panel does not answer; [] when it never answered).
     $panelDevices = [];
     try {
@@ -829,48 +830,12 @@ function autods_traffic_AdminServicesTabFields(array $params): array
         }
         return $html . '</select>';
     };
-    // Interface dropdown: one optgroup per device, options are the
-    // device's recorded interfaces (ifname, ifIndex shown). Same
-    // saved-value fallback as the router dropdown.
-    $interfaceSelect = static function (int $index, $value, array $devices) use ($v): string {
-        $html = '<select name="modulefields[' . $index . ']" style="width:100%">';
-        $html .= '<option value="">—</option>';
-        $ifnames = [];
-        foreach ($devices as $device) {
-            $dname = (string)($device["name"] ?? "");
-            $ifaces = $device["interfaces"] ?? [];
-            if (!is_array($ifaces) || $ifaces === []) {
-                continue;
-            }
-            $html .= '<optgroup label="' . $v($dname) . '">';
-            foreach ($ifaces as $iface) {
-                $ifname = (string)($iface["ifname"] ?? "");
-                if ($ifname === "") {
-                    continue;
-                }
-                $ifnames[] = $ifname;
-                $label = $ifname;
-                if (isset($iface["ifindex"])) {
-                    $label .= " (ifIndex " . (int)$iface["ifindex"] . ")";
-                }
-                $selected = ((string)$value === $ifname) ? ' selected' : '';
-                $html .= '<option value="' . $v($ifname) . '"' . $selected . '>'
-                    . $v($label) . '</option>';
-            }
-            $html .= '</optgroup>';
-        }
-        if ((string)$value !== "" && !in_array((string)$value, $ifnames, true)) {
-            $html .= '<option value="' . $v($value) . '" selected>'
-                . $v($value) . ' (ذخیره‌شده)</option>';
-        }
-        return $html . '</select>';
-    };
     $fields = [
         "AutoDS service ID" => $record ? $record->autods_service_id : "-",
         // Editable per-service fields (modulefields[0]–[10]).
-        "Service interface" => $panelDevices !== []
-            ? $interfaceSelect(0, $record ? $record->interface_name : "", $panelDevices)
-            : $text(0, $record ? $record->interface_name : "", "مثلاً GigabitEthernet0/0/1"),
+        // Service interface is free text the admin types (owner
+        // correction 2026-12-08 ~12:50) — never a dropdown.
+        "Service interface" => $text(0, $record ? $record->interface_name : "", "مثلاً GigabitEthernet0/0/1"),
         "Router device" => $panelDevices !== []
             ? $deviceSelect(1, $record ? $record->router_device : "", $panelDevices)
             : $text(1, $record ? $record->router_device : "", "مثلاً Cisco 7606"),

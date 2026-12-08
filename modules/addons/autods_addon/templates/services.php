@@ -102,23 +102,7 @@ $panelListsNote = $panelClient === null
                 <input type="hidden" name="whmcs_client_id" value="<?= (int)$editRecord->whmcs_client_id ?>">
                 <div class="row">
                     <div class="col-md-4"><label>اینترفیس روی دستگاه</label>
-                        <?php if ($panelDevices !== []): ?>
-                        <select name="interface_name" class="form-control">
-                            <option value="">—</option>
-                            <?php foreach ($panelDevices as $device): ?>
-                            <optgroup label="<?= htmlspecialchars((string)($device["name"] ?? "")) ?>">
-                                <?php foreach (($device["interfaces"] ?? []) as $iface): ?>
-                                <option value="<?= htmlspecialchars((string)($iface["ifname"] ?? "")) ?>" <?= $editRecord->interface_name === (string)($iface["ifname"] ?? "") ? "selected" : "" ?>><?= htmlspecialchars((string)($iface["ifname"] ?? "")) ?><?= isset($iface["ifindex"]) ? " (ifIndex " . (int)$iface["ifindex"] . ")" : "" ?></option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                            <?php endforeach; ?>
-                            <?php if ($editRecord->interface_name !== "" && !in_array($editRecord->interface_name, array_column(array_merge(...array_map(fn($d) => $d["interfaces"] ?? [], $panelDevices)), "ifname"), true)): ?>
-                            <option value="<?= htmlspecialchars($editRecord->interface_name) ?>" selected><?= htmlspecialchars($editRecord->interface_name) ?> (ذخیره‌شده)</option>
-                            <?php endif; ?>
-                        </select>
-                        <?php else: ?>
-                        <input type="text" name="interface_name" class="form-control" value="<?= htmlspecialchars($editRecord->interface_name) ?>" placeholder="مثلاً GigabitEthernet0/0/1">
-                        <?php endif; ?></div>
+                        <input type="text" name="interface_name" class="form-control" value="<?= htmlspecialchars($editRecord->interface_name) ?>" placeholder="مثلاً GigabitEthernet0/0/1"></div>
                     <div class="col-md-4"><label>دستگاه روتر</label>
                         <?php if ($panelDevices !== []): ?>
                         <select name="router_device" class="form-control">

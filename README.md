@@ -1,6 +1,6 @@
 # AutoDS Traffic — WHMCS Module
 
-Version 1.1.6 — for WHMCS 8.13.1 and AutoDS.
+Version 1.1.7 — for WHMCS 8.13.1 and AutoDS.
 
 Connects WHMCS to AutoDS for dedicated-server traffic provisioning: when a
 customer orders (and pays for) a product that uses this module, WHMCS
@@ -468,6 +468,9 @@ status: `php -l` was unavailable in the VM (no PHP binary), so every PHP
 file was verified with a manual brace/paren/bracket balance check instead
 
 ## Updates
+
+### 2026-12-08 Service interface back to free text (1.1.7)
+- **Service interface is a text input again, in both places:** owner correction (2026-12-08 ~12:50) — the admin types the interface on the device, it is not a dropdown. The 1.1.6 interface `<select>` (optgroups per device, ifname + ifIndex) is removed from the admin service page (`AdminServicesTabFields`, `modulefields[0]` — index unchanged, so the save handler and provision keep working) and from the addon Services tab edit form (`name="interface_name"` is now a plain text input). Router device stays a dropdown from the live device list in both places; Interface type stays a select (port-channel/vlan/ethernet) — a separate field. The panel already had the interface as a text input in both its forms, so no panel change was needed.
 
 ### 2026-12-08 Router/interface dropdowns, iframe-only customer panel, create quota (1.1.6)
 - **Admin service page — Router device and Service interface are dropdowns now:** `AdminServicesTabFields` renders both from the live panel device list (`GET /whmcs/devices` via `AutodsPanelLists::devices`, cached 1h) — the same source and option values as the addon Services tab edit form. Router option values are device names (what the backend provision endpoint stores in `router_device`); labels add `mgmt_ip`. Interface options are grouped per device (optgroups, ifname + ifIndex). A stored value no longer in the list is kept as a `(ذخیره‌شده)` option so saving never wipes it. Only when the panel has never returned a device list do the two fields fall back to text inputs. The save handler is unchanged (same `modulefields[0]`/`[1]` indices) and provision keeps working with the picked values.
