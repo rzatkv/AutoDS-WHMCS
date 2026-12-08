@@ -1,6 +1,6 @@
 # AutoDS Traffic — WHMCS Module
 
-Version 1.1.4 — for WHMCS 8.13.1 and AutoDS.
+Version 1.1.5 — for WHMCS 8.13.1 and AutoDS.
 
 Connects WHMCS to AutoDS for dedicated-server traffic provisioning: when a
 customer orders (and pays for) a product that uses this module, WHMCS
@@ -466,6 +466,12 @@ status: `php -l` was unavailable in the VM (no PHP binary), so every PHP
 file was verified with a manual brace/paren/bracket balance check instead
 
 ## Updates
+
+### 2026-12-08 Service-page fields, customer contact, no date of birth (1.1.5)
+- **Admin service page — per-service fields are editable now:** `AdminServicesTabFields` returned plain strings, which WHMCS renders as info-only rows, so the admin service page (`admin/clientsservices.php`) showed Service interface, Router device, Shape, IP range, Interface type, iLO IP, Server model, RAM, Disk and CPU as read-only "-" rows with nowhere to type. The 10 fields are now HTML inputs (`modulefields[0]`–`[10]`, WHMCS documented contract) and `AdminServicesTabFieldsSave` reads them back and stores them in `mod_autods_service_records`. The «راه اندازی سرویس» button then sends the entered values to `POST /whmcs/services/<id>/provision` and, on success, the local record status flips from `activating` to `active`. Hardware fields (server model, CPU, RAM, disk, iLO IP) are stored in WHMCS only — the panel provision endpoint does not accept them (backend change needed to store them in the panel).
+- **Customer contact in the create payload:** `create` now sends `customer: {display_name, email, mobile}` (was display name only). Note: the backend `_customer_for` currently ignores email/mobile — a backend change is needed before they show in the panel.
+- **Date of birth is never sent:** verified — no `dob`/`birth` key exists anywhere in the module (Mapper picks exact keys only; hooks send firstname/lastname/email only). The backend `birth_date` is optional and only set from the panel's own customer form.
+- **Monthly quota 0 — cause found (not fixed here, needs a backend change):** `create` is identifier-only by design, so the backend creates the service with a 1-byte quota placeholder (`monthly_quota_bytes=1`, `package="unassigned"`), which displays as 0 GB. The product's default quota only arrives via `change_package` (fires only when the admin changes the package) — and «همگام‌سازی» cannot deliver it either: the backend `_sync` reads top-level `next_due_date`/`whmcs_status`/`billing_cycle` while the module nests them under `service`, and it never touches `provisioning.monthly_quota_gb` at all. Fix belongs in the AutoDS backend (`_sync` should apply `provisioning.monthly_quota_gb` and read the `service` block).
 
 ### 2026-12-07 Restructure (1.1.4)
 - **Product settings — only Monthly Quota (GB):** the 9 dead product options (Physical Interface, VLAN ID, IP Range, NfSen Source, Server Model, CPU Cores, RAM, Disk, iLO IP) and the Panel URL option were removed from `ConfigOptions()`; the backend never read them. The product group is WHMCS's own native product group — the module adds no group field. The Panel URL lives only in the addon config (`panel_url`).

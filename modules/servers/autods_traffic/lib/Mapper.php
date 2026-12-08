@@ -8,10 +8,15 @@
  *  - Any value missing in WHMCS is simply absent (AutoDS treats it unknown);
  *    no custom fields are auto-created (requires owner approval).
  *  - CREATE IS IDENTIFIER-ONLY (owner rule, 2026-11-29): the "create" payload
- *    carries only whmcs_service_id, whmcs_client_id and the display name.
- *    No quota and no per-service details are sent at create time; the
- *    admin enters them later in the addon Services tab (or maps them from
- *    WHMCS custom fields in the field-mapping settings).
+ *    carries only whmcs_service_id, whmcs_client_id and the customer
+ *    contact block (display name, email, mobile — email/mobile added by
+ *    owner order 2026-12-08). No quota and no per-service details are sent
+ *    at create time; the admin enters them later in the addon Services tab
+ *    (or maps them from WHMCS custom fields in the field-mapping settings).
+ *  - DATE OF BIRTH IS NEVER SENT (owner order 2026-12-08): no dob key
+ *    exists anywhere in this mapper or in the module's hooks — the backend
+ *    birth_date is optional (required=False, nullable) and is only ever
+ *    set from the AutoDS panel's own customer form.
  *  - Restructure 1.1.4 (G4): the product's ConfigOptions contain ONLY the
  *    default monthly quota. The dead provisioning keys (physical
  *    interface, VLAN, IP range, NfSen source) and the whole hardware
@@ -129,19 +134,27 @@ class AutodsMapper
         switch ($action) {
             case "create":
                 // IDENTIFIER-ONLY CREATION (owner rule, 2026-11-29): creation is
-                // NOT automatic provisioning. At create time WHMCS sends ONLY
-                // the service/client identity and the display name so AutoDS
-                // can create the identifier (public id). No quota and no
-                // per-service details are sent here — the admin fills those
-                // in later in the addon Services tab (or via field mapping).
-                // The product's ConfigOptions contain only the default
-                // monthly quota; it arrives via ChangePackage / "Sync now".
+                // NOT automatic provisioning. At create time WHMCS sends the
+                // service/client identity plus the customer contact block
+                // (display name, email, mobile — email/mobile added by owner
+                // order 2026-12-08) so AutoDS can create the identifier
+                // (public id) and the customer record with contact details.
+                // No quota and no per-service details are sent here — the
+                // admin fills those in later in the addon Services tab (or
+                // via field mapping). The product's ConfigOptions contain
+                // only the default monthly quota; it arrives via
+                // ChangePackage / "Sync now".
+                // Date of birth is NEVER sent (owner order 2026-12-08):
+                // the backend birth_date is optional and is only ever set
+                // from the AutoDS panel's own customer form.
                 // See README.md ("Identifier-only creation").
                 $payload = [
                     "whmcs_service_id" => $payload["whmcs_service_id"],
                     "whmcs_client_id" => $payload["whmcs_client_id"],
                     "customer" => [
                         "display_name" => $payload["customer"]["display_name"],
+                        "email" => $payload["customer"]["email"],
+                        "mobile" => $payload["customer"]["mobile"],
                     ],
                 ];
                 break;

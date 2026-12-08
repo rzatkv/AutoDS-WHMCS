@@ -23,15 +23,17 @@
  *    confirmation (lib/WalletPurchase.php); packages and 10% VAT live in
  *    lib/Packages.php, priced in the WHMCS system currency.
  *  - CREATE IS IDENTIFIER-ONLY (owner rule, 2026-11-29): CreateAccount sends
- *    only whmcs_service_id, whmcs_client_id and the display name. No quota
- *    and no per-service details at create time — the backend creates the
- *    service with a 1-byte placeholder quota and the admin sets the real
- *    quota in the panel (or it arrives via ChangePackage / "Sync now",
- *    which send the product's Monthly Quota). The per-service fields are
- *    filled later in the addon Services tab or via field mapping (see
- *    lib/Mapper.php). The product group is WHMCS's own native product
- *    group; the panel's service group is kept in sync with it (WHMCS
- *    wins) — see lib/PanelLists.php.
+ *    only whmcs_service_id, whmcs_client_id and the customer contact block
+ *    (display name, email, mobile — email/mobile added by owner order
+ *    2026-12-08). No quota and no per-service details at create time — the
+ *    backend creates the service with a 1-byte placeholder quota and the
+ *    admin sets the real quota in the panel (or it arrives via
+ *    ChangePackage / "Sync now", which send the product's Monthly Quota).
+ *    The per-service fields are filled later on the admin service page,
+ *    in the addon Services tab or via field mapping (see lib/Mapper.php).
+ *    Date of birth is never sent (owner order 2026-12-08). The product
+ *    group is WHMCS's own native product group; the panel's service group
+ *    is kept in sync with it (WHMCS wins) — see lib/PanelLists.php.
  *  - SSO / IFRAME UI: the client area embeds the AutoDS panel in an iframe
  *    (templates/panel.tpl) with a signed 5-minute token (lib/SsoToken.php);
  *    the native WHMCS SSO buttons redirect to the same signed panel URL.
@@ -193,11 +195,12 @@ function autods_traffic_run_action(string $action, array $params): string
 
 /**
  * CreateAccount is IDENTIFIER-ONLY (owner rule, 2026-11-29): only
- * whmcs_service_id, whmcs_client_id and the display name are sent
- * (see AutodsMapper::payloadFor "create"). No quota and no per-service
- * details are sent at create time — the admin completes the service
- * later in the addon Services tab (or the AutoDS panel), and the quota
- * arrives via ChangePackage / "Sync now".
+ * whmcs_service_id, whmcs_client_id and the customer contact block
+ * (display name, email, mobile — email/mobile added by owner order
+ * 2026-12-08) are sent (see AutodsMapper::payloadFor "create"). No quota
+ * and no per-service details are sent at create time — the admin
+ * completes the service later in the addon Services tab (or the AutoDS
+ * panel), and the quota arrives via ChangePackage / "Sync now".
  */
 function autods_traffic_CreateAccount(array $params): string
 {
@@ -405,6 +408,14 @@ function autods_traffic_provisionService(array $params): string
     }
     if (!($result["provisioned"] ?? false)) {
         return "راه‌اندازی ناموفق بود — AutoDS سرویس را به‌عنوان راه‌اندازی‌شده علامت نزد.";
+    }
+    // The panel flips a pending service to active when it provisions it;
+    // mirror that locally so the tab/addon stop showing "activating".
+    // Best-effort only — the provision itself already succeeded.
+    try {
+        AutodsServiceRecords::setStatus($serviceId, "active");
+    } catch (\Throwable $ignored) {
+        // display status only
     }
     return ($result["shell_executed"] ?? false)
         ? "success"
@@ -743,29 +754,67 @@ function autods_traffic_AdminSingleSignOn(array $params): array
 }
 
 /**
- * Admin services tab (read-only rows; verified contract).
+ * Admin services tab fields (WHMCS contract, developers.whmcs.com
+ * /provisioning-modules/admin-services-tab): a plain-string value renders
+ * as INFO-ONLY text, while a raw HTML input renders editable and is
+ * posted back as $_POST['modulefields'][N] on save.
+ *
+ * Bug 2026-12-08: every per-service field was returned as a plain string
+ * ("-"), so the admin service page showed the fields as read-only rows
+ * with nowhere to type — the admin could only fill them in the addon
+ * Services tab. The 10 per-service fields below are now HTML inputs
+ * (indices 0–10 are the contract with AdminServicesTabFieldsSave).
+ * The usage/stat rows stay info-only on purpose.
  */
 function autods_traffic_AdminServicesTabFields(array $params): array
 {
     $serviceId = (int)($params["serviceid"] ?? 0);
     $record = AutodsServiceRecords::getByWhmcsServiceId($serviceId);
+    $v = static function ($value): string {
+        return htmlspecialchars((string)($value ?? ""), ENT_QUOTES, "UTF-8");
+    };
+    $text = static function (int $index, $value, string $placeholder = "") use ($v): string {
+        return '<input type="text" name="modulefields[' . $index . ']" value="' . $v($value)
+            . '" placeholder="' . $v($placeholder) . '" style="width:100%" />';
+    };
+    $number = static function (int $index, $value, string $step = "any") use ($v): string {
+        return '<input type="number" name="modulefields[' . $index . ']" value="' . $v($value)
+            . '" step="' . $step . '" min="0" style="width:100%" />';
+    };
+    $select = static function (int $index, $value, array $options) use ($v): string {
+        $html = '<select name="modulefields[' . $index . ']" style="width:100%">';
+        foreach ($options as $optValue => $optLabel) {
+            $selected = ((string)$value === (string)$optValue) ? ' selected' : '';
+            $html .= '<option value="' . $v($optValue) . '"' . $selected . '>'
+                . $v($optLabel) . '</option>';
+        }
+        return $html . '</select>';
+    };
     $fields = [
         "AutoDS service ID" => $record ? $record->autods_service_id : "-",
-        "Service interface" => ($record && $record->interface_name !== "") ? $record->interface_name : "-",
-        "Router device" => ($record && $record->router_device !== "") ? $record->router_device : "-",
-        // Admin-only: the Shape value is shown to staff here, never to clients.
-        "Shaped bandwidth (Mbps)" => ($record && $record->shaped_bandwidth_mbps !== null)
-            ? ((float)$record->shaped_bandwidth_mbps . " Mbps (" . ($record->shape_type ?? "-") . ")") : "-",
-        "IP range" => ($record && $record->ip_range !== "") ? $record->ip_range : "-",
-        "Interface type" => ($record && $record->interface_type !== "") ? $record->interface_type : "-",
+        // Editable per-service fields (modulefields[0]–[10]).
+        "Service interface" => $text(0, $record ? $record->interface_name : "", "مثلاً GigabitEthernet0/0/1"),
+        "Router device" => $text(1, $record ? $record->router_device : "", "مثلاً Cisco 7606"),
+        // Shape was one combined display string ("12 Mbps (input)") — it is
+        // two inputs now: bandwidth + type, matching the save handler.
+        "Shaped bandwidth (Mbps)" => $number(2, ($record && $record->shaped_bandwidth_mbps !== null)
+            ? (float)$record->shaped_bandwidth_mbps : ""),
+        "Shape type" => $select(3, $record ? ($record->shape_type ?? "") : "",
+            ["" => "—", "input" => "input", "output" => "output"]),
+        "IP range" => $text(4, $record ? $record->ip_range : "", "مثلاً 192.0.2.0/28"),
+        "Interface type" => $select(5, $record ? ($record->interface_type ?? "") : "",
+            ["" => "—", "port-channel" => "port-channel", "vlan" => "vlan", "ethernet" => "ethernet"]),
         // Restructure 1.1.4 (G3): the per-service fields, filled by the
-        // admin in the addon Services tab (or mapped from WHMCS custom
-        // fields). iLO IP is admin-only, never shown to clients.
-        "iLO IP" => ($record && $record->ilo_ip !== "") ? $record->ilo_ip : "-",
-        "Server model" => ($record && $record->server_model !== "") ? $record->server_model : "-",
-        "Server RAM (GB)" => ($record && $record->server_ram_gb !== null) ? (string)(float)$record->server_ram_gb : "-",
-        "Server disk (GB)" => ($record && $record->server_disk_gb !== null) ? (string)(float)$record->server_disk_gb : "-",
-        "Server CPU" => ($record && $record->server_cpu !== null) ? (string)(int)$record->server_cpu : "-",
+        // admin here (or in the addon Services tab, or mapped from WHMCS
+        // custom fields). iLO IP is admin-only, never shown to clients.
+        "iLO IP" => $text(6, $record ? ($record->ilo_ip ?? "") : "", "مثلاً 172.16.100.2"),
+        "Server model" => $text(7, $record ? ($record->server_model ?? "") : "", "مثلاً HP DL360 Gen8"),
+        "Server RAM (GB)" => $number(8, ($record && $record->server_ram_gb !== null)
+            ? (float)$record->server_ram_gb : ""),
+        "Server disk (GB)" => $number(9, ($record && $record->server_disk_gb !== null)
+            ? (float)$record->server_disk_gb : ""),
+        "Server CPU" => $number(10, ($record && $record->server_cpu !== null)
+            ? (int)$record->server_cpu : "", "1"),
         "Service status" => $record ? $record->status : "-",
     ];
     try {
@@ -798,8 +847,12 @@ function autods_traffic_AdminServicesTabFields(array $params): array
 /**
  * Admin services tab save (verified contract: void, errors only logged).
  *
- * The service-record fields are edited on the addon Services page, but
- * when the tab posts them (field names below) they are saved here too.
+ * WHMCS posts the tab inputs as $_POST['modulefields'][N] — the indices
+ * are the contract with AdminServicesTabFields above. Bug 2026-12-08:
+ * the old handler read autods_* request keys, which no form ever posted,
+ * so saving the admin service page silently saved nothing. Empty strings
+ * are passed through (not skipped): updateFields() clears the field for
+ * them where it supports clearing, so the admin can also erase a value.
  * When a Shape value + type are saved, the Shape check runs immediately
  * (brief §9.3): check the device, apply the limit when missing.
  */
@@ -816,6 +869,30 @@ function autods_traffic_AdminServicesTabFieldsSave(array $params): void
             $record = AutodsServiceRecords::createForService($serviceId, (int)($params["userid"] ?? 0));
         }
         $updates = [];
+        // Primary source: the tab inputs, by the index contract above.
+        $posted = $input["modulefields"] ?? [];
+        if (is_array($posted)) {
+            foreach ([
+                0 => "interface_name",
+                1 => "router_device",
+                2 => "shaped_bandwidth_mbps",
+                3 => "shape_type",
+                4 => "ip_range",
+                5 => "interface_type",
+                6 => "ilo_ip",
+                7 => "server_model",
+                8 => "server_ram_gb",
+                9 => "server_disk_gb",
+                10 => "server_cpu",
+            ] as $index => $field) {
+                if (array_key_exists($index, $posted)) {
+                    $updates[$field] = $posted[$index];
+                }
+            }
+        }
+        // Backwards-compatible fallback: the pre-1.1.5 handler read autods_*
+        // request keys. Nothing in the module ever posted them, but honour
+        // them if present so an external poster keeps working.
         foreach ([
             "autods_interface_name" => "interface_name",
             "autods_router_device" => "router_device",
@@ -834,7 +911,7 @@ function autods_traffic_AdminServicesTabFieldsSave(array $params): void
             // tab posts it; rendered on the addon Services page only.
             "autods_seized_reason" => "seized_reason",
         ] as $requestKey => $field) {
-            if (isset($input[$requestKey]) && $input[$requestKey] !== "") {
+            if (isset($input[$requestKey]) && $input[$requestKey] !== "" && !isset($updates[$field])) {
                 $updates[$field] = $input[$requestKey];
             }
         }

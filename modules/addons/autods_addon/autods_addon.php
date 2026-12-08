@@ -44,7 +44,7 @@ function autods_addon_config()
     return [
         "name" => "AutoDS Traffic Addon",
         "description" => "AutoDS operational panel: queue viewer, service records, traffic packages, categorized logs, help and about",
-        "version" => "1.1.4",
+        "version" => "1.1.5",
         "author" => "Data Pardaz Farhang Ilia",
         "language" => "english",
         "fields" => [
