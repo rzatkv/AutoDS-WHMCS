@@ -1,6 +1,6 @@
 # AutoDS Traffic — WHMCS Module
 
-Version 1.1.7 — for WHMCS 8.13.1 and AutoDS.
+Version 1.1.8 — for WHMCS 8.13.1 and AutoDS.
 
 Connects WHMCS to AutoDS for dedicated-server traffic provisioning: when a
 customer orders (and pays for) a product that uses this module, WHMCS
@@ -468,6 +468,10 @@ status: `php -l` was unavailable in the VM (no PHP binary), so every PHP
 file was verified with a manual brace/paren/bracket balance check instead
 
 ## Updates
+
+### 2026-12-08 Real Shape check/apply over SSH, shell output visible to the admin (1.1.8)
+- **Backend now runs a real Shape check/apply on the router (AutoDS repo):** `POST /whmcs/services/<id>/shape-check` SSHes to the service's router device and runs the read-only check shell (`show run interface …`), then looks for the policy line in the running-config; `POST /whmcs/services/<id>/shape-apply` SSHes the apply shell (the same command set as the provision shell — show run / conf t / interface / service-policy `<direction>` `<n>`m / end / copy run st / show run). Both return the full shell output (`output` + `execution_id`) and write an ActionLog row. HTTP 501 now means only that no router device is assigned to the service or no SSH credentials are stored for it — the message names the missing piece. An SSH failure is a 503 with the error attached, never a fake success.
+- **The admin sees the shell (module):** `AutodsShape::checkAndApply` logs the full shell output in the module log (`shape` category, `detail_json`) and appends a summary of the output to the returned message — so the save notice («رکورد سرویس ذخیره شد. — Shape: …») and the «بررسی و اعمال Shape» button (now `success (…message…)`, so the output is shown instead of a bare `success`) both show what ran on the device.
 
 ### 2026-12-08 Service interface back to free text (1.1.7)
 - **Service interface is a text input again, in both places:** owner correction (2026-12-08 ~12:50) — the admin types the interface on the device, it is not a dropdown. The 1.1.6 interface `<select>` (optgroups per device, ifname + ifIndex) is removed from the admin service page (`AdminServicesTabFields`, `modulefields[0]` — index unchanged, so the save handler and provision keep working) and from the addon Services tab edit form (`name="interface_name"` is now a plain text input). Router device stays a dropdown from the live device list in both places; Interface type stays a select (port-channel/vlan/ethernet) — a separate field. The panel already had the interface as a text input in both its forms, so no panel change was needed.

@@ -364,13 +364,16 @@ function autods_traffic_shapeCheckApply(array $params): string
     } catch (\Throwable $e) {
         return "بررسی Shape ناموفق بود: " . Redact::text($e->getMessage());
     }
-    // "unavailable" (backend HTTP 501 — no real device check) must
-    // surface its message like "failed": returning "success" here
-    // would tell WHMCS the Shape limit was applied when it was not.
+    // "unavailable" (backend HTTP 501 — no router device / no SSH
+    // credentials) must surface its message like "failed": returning
+    // "success" here would tell WHMCS the Shape limit was applied
+    // when it was not. On success the message (with the shell-output
+    // summary) is returned after "success" so the admin sees what ran
+    // on the device (user, 2026-12-08).
     return $result["status"] === "failed" || $result["status"] === "invalid"
         || $result["status"] === "unavailable"
         ? $result["message"]
-        : "success";
+        : "success (" . $result["message"] . ")";
 }
 
 /**

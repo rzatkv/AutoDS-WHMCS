@@ -12,20 +12,26 @@
  *      POST /whmcs/services/<id>/shape-apply {bandwidth_mbps, type}.
  *   3. Every outcome is logged (category "shape").
  *
- * MOCKABLE DEVICE CHECK: the shape-check endpoint is being implemented in
- * parallel by the backend worker, so in a test environment without the
- * endpoint the API call throws and the flow falls back to
- * mockDeviceCheck() — a CLEARLY-MARKED mock that reports the limit as NOT
- * configured, so the apply path is exercised and logged as mock. A test
- * can inject its own checker via setDeviceCheckCallback() (same shape:
+ * MOCKABLE DEVICE CHECK: when the API call cannot reach the backend
+ * at all (transport failure) or no API client is configured, the flow
+ * falls back to mockDeviceCheck() — a CLEARLY-MARKED mock that reports
+ * the limit as NOT configured, so the apply path is exercised and
+ * logged as mock. A test can inject its own checker via
+ * setDeviceCheckCallback() (same shape:
  * fn(int $serviceId, float $mbps, string $type): array{configured:bool}).
  * The mock never touches a real device and its log rows say so.
  *
- * PRODUCTION 501 (backend push #2): when no real device check is
- * configured the backend answers shape-check/shape-apply with HTTP
- * 501 "shape check is not available". That is a deliberate answer,
- * NOT an unreachable endpoint, so it must NEVER fall back to the
- * mock — a mock "applied" would falsely report a limit the device
+ * REAL DEVICE CHECK (user, 2026-12-08): the backend SSHes to the
+ * service's router and runs the check/apply shells (the same command
+ * set as the provision shell); the full shell output comes back in
+ * the response, is logged here in full, and a summary is included in
+ * the message so the admin sees what ran on the device.
+ *
+ * PRODUCTION 501: the backend answers shape-check/shape-apply with
+ * HTTP 501 ONLY when no router device is assigned to the service or
+ * no SSH credentials are stored for that device. That is a deliberate
+ * answer, NOT an unreachable endpoint, so it must NEVER fall back to
+ * the mock — a mock "applied" would falsely report a limit the device
  * never got. A 501 returns status "unavailable" and nothing is
  * recorded as applied.
  */
@@ -50,12 +56,32 @@ class AutodsShape
     }
 
     /**
+     * Admin-facing summary of a shell transcript: the last lines,
+     * collapsed to one line so it renders inside the WHMCS notice.
+     * The FULL output goes into the module log (detail_json), never here.
+     */
+    private static function outputSummary($output, int $limit = 400): string
+    {
+        $text = trim((string)($output ?? ""));
+        if ($text === "") {
+            return "";
+        }
+        $oneLine = (string)preg_replace("/\s+/", " ", $text);
+        if (mb_strlen($oneLine) > $limit) {
+            $oneLine = "…" . mb_substr($oneLine, -$limit);
+        }
+        return $oneLine;
+    }
+
+    /**
      * Check the limit on the device, apply it when missing.
      *
-     * @return array{status:string, configured:bool, applied:bool, mock:bool, message:string}
+     * @return array{status:string, configured:bool, applied:bool, mock:bool, message:string, output?:string}
      *   status: already_configured | applied | applied_mock | invalid | failed | unavailable
-     *   ("unavailable": backend answered HTTP 501 — no real device
-     *   check is configured; nothing was applied.)
+     *   ("unavailable": backend answered HTTP 501 — no router device /
+     *   no SSH credentials are configured for the service; nothing was
+     *   applied. "output" is the full shell transcript when a real
+     *   check/apply ran; the message carries its summary.)
      */
     public static function checkAndApply(?AutodsClient $client, int $whmcsServiceId, ?int $whmcsClientId, float $mbps, string $type): array
     {
@@ -125,27 +151,35 @@ class AutodsShape
         }
 
         if (!empty($check["configured"])) {
+            $output = (string)($check["output"] ?? "");
+            $summary = self::outputSummary($output);
             AutodsModuleLog::log("shape",
                 "Shape already configured on device ({$mbps} Mbps, {$type}) — nothing to apply",
                 $whmcsServiceId, $whmcsClientId,
-                ["bandwidth_mbps" => $mbps, "type" => $type, "mock" => $usedMock]);
+                ["bandwidth_mbps" => $mbps, "type" => $type, "mock" => $usedMock,
+                 "output" => $output, "execution_id" => $check["execution_id"] ?? null]);
             return [
                 "status" => "already_configured", "configured" => true, "applied" => false,
-                "mock" => $usedMock,
-                "message" => "این محدودیت Shape از قبل روی دستگاه تنظیم شده است.",
+                "mock" => $usedMock, "output" => $output,
+                "message" => "این محدودیت Shape از قبل روی دستگاه تنظیم شده است."
+                    . ($summary !== "" ? " — خروجی شل: " . $summary : ""),
             ];
         }
 
         // 2. APPLY — real endpoint when available; the mock path only
         //    records the intent (no real device is touched by the mock).
         $applied = false;
+        $applyOutput = "";
+        $applyExecutionId = null;
         if (!$usedMock && $client !== null) {
             try {
-                $client->call("POST", "/whmcs/services/{$whmcsServiceId}/shape-apply", [
+                $applyResult = $client->call("POST", "/whmcs/services/{$whmcsServiceId}/shape-apply", [
                     "bandwidth_mbps" => $mbps,
                     "type" => $type,
                 ]);
                 $applied = true;
+                $applyOutput = (string)($applyResult["output"] ?? "");
+                $applyExecutionId = $applyResult["execution_id"] ?? null;
             } catch (\Throwable $e) {
                 if ($e instanceof AutodsApiException && $e->getStatusCode() === 501) {
                     // Same production gate as the check above: the
@@ -186,14 +220,17 @@ class AutodsShape
             ];
         }
 
+        $summary = self::outputSummary($applyOutput);
         AutodsModuleLog::log("shape",
             "Shape applied on device ({$mbps} Mbps, {$type})",
             $whmcsServiceId, $whmcsClientId,
-            ["bandwidth_mbps" => $mbps, "type" => $type]);
+            ["bandwidth_mbps" => $mbps, "type" => $type,
+             "output" => $applyOutput, "execution_id" => $applyExecutionId]);
         return [
             "status" => "applied", "configured" => false, "applied" => true,
-            "mock" => false,
-            "message" => "محدودیت Shape روی دستگاه اعمال شد.",
+            "mock" => false, "output" => $applyOutput,
+            "message" => "محدودیت Shape روی دستگاه اعمال شد."
+                . ($summary !== "" ? " — خروجی شل: " . $summary : ""),
         ];
     }
 }
