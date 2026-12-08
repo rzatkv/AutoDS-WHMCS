@@ -5,17 +5,18 @@
  * itself. This wrapper only frames it to match: magenta -> violet
  * gradient bar, rounded glass card, full-width iframe. The client is
  * already signed in via the SSO token in {$ssoUrl}; no second login.
- * If the iframe cannot load (panel unreachable), the "open in a new tab"
- * link below uses the same signed URL.
+ *
+ * Owner order 2026-12-08: iframe ONLY. There is deliberately no
+ * "open in new tab" button or link anywhere in this view — the
+ * customer must never see the panel's address. The SSO URL lives only
+ * in the iframe src attribute, never as visible text or a link.
  *}
 <div class="autods-panel-wrap">
     <div class="autods-panel-bar">
         <span class="autods-panel-title">AutoDS &mdash; پنل مدیریت ترافیک</span>
         <span class="autods-panel-id">{$publicId}</span>
-        <a class="btn btn-default btn-sm autods-panel-open" href="{$ssoUrl}" target="_blank" rel="noopener">باز کردن در تب جدید</a>
     </div>
     <iframe src="{$ssoUrl}" class="autods-panel-frame" title="AutoDS panel" allow="fullscreen"></iframe>
-    <p class="autods-panel-note">اگر پنل داخل صفحه باز نشد، از دکمه «باز کردن در تب جدید» استفاده کنید.</p>
 </div>
 {literal}
 <style>
@@ -43,13 +44,6 @@
     font-size: 13px;
     direction: ltr;
 }
-.autods-panel-open {
-    margin-inline-start: auto;
-    background: rgba(255, 255, 255, 0.92);
-    border: none;
-    color: #7c3aed;
-    font-weight: 600;
-}
 .autods-panel-frame {
     display: block;
     width: 100%;
@@ -57,12 +51,6 @@
     min-height: 560px;
     border: 0;
     background: #fff;
-}
-.autods-panel-note {
-    margin: 0;
-    padding: 10px 16px;
-    font-size: 12px;
-    color: #6b7280;
 }
 </style>
 {/literal}

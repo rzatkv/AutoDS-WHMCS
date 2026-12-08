@@ -1,6 +1,6 @@
 # AutoDS Traffic — WHMCS Module
 
-Version 1.1.5 — for WHMCS 8.13.1 and AutoDS.
+Version 1.1.6 — for WHMCS 8.13.1 and AutoDS.
 
 Connects WHMCS to AutoDS for dedicated-server traffic provisioning: when a
 customer orders (and pays for) a product that uses this module, WHMCS
@@ -287,12 +287,14 @@ rounded glass card).
 - **Admin area:** the addon page `action=panel` (with `&serviceid=N`)
   embeds the same panel for staff; without a service id it shows a small
   service-ID picker.
-- **Native SSO buttons:** the module implements
-  `autods_traffic_ServiceSingleSignOn` («ورود به AutoDS») and
-  `autods_traffic_AdminSingleSignOn` («ورود به AutoDS به‌عنوان ادمین»). Both
-  redirect to the signed panel URL. If no signed URL can be built (panel
-  URL / secret missing), they fall back to the plain panel URL (login
-  page) and log the reason.
+- **Native SSO button (admin only):** the module implements
+  `autods_traffic_AdminSingleSignOn` («ورود به AutoDS به‌عنوان ادمین»).
+  It redirects to the signed panel URL. If no signed URL can be built
+  (panel URL / secret missing), it falls back to the plain panel URL
+  (login page) and logs the reason. There is deliberately NO client
+  `ServiceSingleSignOn` (owner order 2026-12-08, 1.1.6): the customer
+  panel is iframe-only and the customer must never see the panel
+  address, so WHMCS renders no "login to AutoDS" button for clients.
 
 ### SSO token contract
 
@@ -424,7 +426,7 @@ package Django imports, plus its tests:
    the full payload (explicit admin action).
 2. **SSO / iframe UI (new)** — `lib/SsoToken.php`,
    `templates/panel.tpl`, `templates/panel.php` (addon), the
-   `ServiceSingleSignOn` / `AdminSingleSignOn` functions and the
+   `AdminSingleSignOn` function and the
    iframe-first `ClientArea` in `autods_traffic.php`, plus the
    Panel URL addon field (the product ConfigOption was removed in 1.1.4).
 3. **Bug fix** — `lib/AutodsClient.php`: the import source calls
@@ -458,7 +460,7 @@ package Django imports, plus its tests:
 This module was **not** tested against a real WHMCS installation: there
 is no WHMCS in the VM. Function names, signatures and return contracts
 follow the official WHMCS provisioning-module documentation (including
-`ServiceSingleSignOn` / `AdminSingleSignOn` returning
+`AdminSingleSignOn` returning
 `["redirectTo" => $url]`), and every PHP file was balance-checked, but the install flow, the iframe rendering inside a real
 WHMCS theme, and the SSO handshake against the live AutoDS backend still
 need a first run on a real WHMCS before production use. The PHP lint
@@ -466,6 +468,12 @@ status: `php -l` was unavailable in the VM (no PHP binary), so every PHP
 file was verified with a manual brace/paren/bracket balance check instead
 
 ## Updates
+
+### 2026-12-08 Router/interface dropdowns, iframe-only customer panel, create quota (1.1.6)
+- **Admin service page — Router device and Service interface are dropdowns now:** `AdminServicesTabFields` renders both from the live panel device list (`GET /whmcs/devices` via `AutodsPanelLists::devices`, cached 1h) — the same source and option values as the addon Services tab edit form. Router option values are device names (what the backend provision endpoint stores in `router_device`); labels add `mgmt_ip`. Interface options are grouped per device (optgroups, ifname + ifIndex). A stored value no longer in the list is kept as a `(ذخیره‌شده)` option so saving never wipes it. Only when the panel has never returned a device list do the two fields fall back to text inputs. The save handler is unchanged (same `modulefields[0]`/`[1]` indices) and provision keeps working with the picked values.
+- **Customer panel is iframe-only — no "open in new tab", no customer SSO button:** the «باز کردن در تب جدید» button and its note are removed from `templates/panel.tpl`, and the customer `ServiceSingleSignOn` function + its `ServiceSingleSignOnLabel` are removed — WHMCS no longer renders a «ورود به AutoDS» button for clients, so the customer never sees the panel address. The iframe still gets its signed SSO token server-side at render. Admin SSO (`AdminSingleSignOn`) is unchanged.
+- **Create payload now carries the Monthly Quota (GB):** `create` sends `provisioning: {monthly_quota_gb}` — the configured product quota, the same key `_sync` reads. Without it the backend created the service with a 1-byte placeholder quota (0 GB); the backend change to apply the create payload's quota is separate (AutoDS repo).
+- **Panel framing (AutoDS repo, same day):** the panel's nginx `X-Frame-Options: DENY` blocked the WHMCS client-area iframe entirely (blank panel). It is replaced by CSP `frame-ancestors 'self' + the WHMCS origin`, configured via the installer's new `--frame-ancestors` flag (persisted in `.env` as `AUTODS_FRAME_ANCESTORS`).
 
 ### 2026-12-08 Service-page fields, customer contact, no date of birth (1.1.5)
 - **Admin service page — per-service fields are editable now:** `AdminServicesTabFields` returned plain strings, which WHMCS renders as info-only rows, so the admin service page (`admin/clientsservices.php`) showed Service interface, Router device, Shape, IP range, Interface type, iLO IP, Server model, RAM, Disk and CPU as read-only "-" rows with nowhere to type. The 10 fields are now HTML inputs (`modulefields[0]`–`[10]`, WHMCS documented contract) and `AdminServicesTabFieldsSave` reads them back and stores them in `mod_autods_service_records`. The «راه اندازی سرویس» button then sends the entered values to `POST /whmcs/services/<id>/provision` and, on success, the local record status flips from `activating` to `active`. Hardware fields (server model, CPU, RAM, disk, iLO IP) are stored in WHMCS only — the panel provision endpoint does not accept them (backend change needed to store them in the panel).

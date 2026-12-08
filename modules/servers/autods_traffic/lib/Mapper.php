@@ -8,11 +8,16 @@
  *  - Any value missing in WHMCS is simply absent (AutoDS treats it unknown);
  *    no custom fields are auto-created (requires owner approval).
  *  - CREATE IS IDENTIFIER-ONLY (owner rule, 2026-11-29): the "create" payload
- *    carries only whmcs_service_id, whmcs_client_id and the customer
+ *    carries only whmcs_service_id, whmcs_client_id, the customer
  *    contact block (display name, email, mobile — email/mobile added by
- *    owner order 2026-12-08). No quota and no per-service details are sent
- *    at create time; the admin enters them later in the addon Services tab
- *    (or maps them from WHMCS custom fields in the field-mapping settings).
+ *    owner order 2026-12-08) and the configured Monthly Quota (GB)
+ *    under provisioning.monthly_quota_gb (owner clarification
+ *    2026-12-08: the settings-tab quota must be applied at creation —
+ *    without it the backend creates the service with a 1-byte
+ *    placeholder quota that shows as 0 GB). No per-service details are
+ *    sent at create time; the admin enters them later in the addon
+ *    Services tab (or maps them from WHMCS custom fields in the
+ *    field-mapping settings).
  *  - DATE OF BIRTH IS NEVER SENT (owner order 2026-12-08): no dob key
  *    exists anywhere in this mapper or in the module's hooks — the backend
  *    birth_date is optional (required=False, nullable) and is only ever
@@ -139,11 +144,13 @@ class AutodsMapper
                 // (display name, email, mobile — email/mobile added by owner
                 // order 2026-12-08) so AutoDS can create the identifier
                 // (public id) and the customer record with contact details.
-                // No quota and no per-service details are sent here — the
-                // admin fills those in later in the addon Services tab (or
-                // via field mapping). The product's ConfigOptions contain
-                // only the default monthly quota; it arrives via
-                // ChangePackage / "Sync now".
+                // The configured Monthly Quota (GB) IS sent here, under
+                // provisioning.monthly_quota_gb — the same key _sync reads
+                // (owner clarification 2026-12-08): the backend applies it
+                // at creation instead of the 1-byte placeholder quota that
+                // displayed as 0 GB. No per-service details are sent here —
+                // the admin fills those in later in the addon Services tab
+                // (or via field mapping).
                 // Date of birth is NEVER sent (owner order 2026-12-08):
                 // the backend birth_date is optional and is only ever set
                 // from the AutoDS panel's own customer form.
@@ -155,6 +162,9 @@ class AutodsMapper
                         "display_name" => $payload["customer"]["display_name"],
                         "email" => $payload["customer"]["email"],
                         "mobile" => $payload["customer"]["mobile"],
+                    ],
+                    "provisioning" => [
+                        "monthly_quota_gb" => $payload["provisioning"]["monthly_quota_gb"],
                     ],
                 ];
                 break;

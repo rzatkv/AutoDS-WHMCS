@@ -69,7 +69,11 @@ function autods_traffic_MetaData()
         "RequiresServer" => true,
         "DefaultNonSSLPort" => 80,
         "DefaultSSLPort" => 443,
-        "ServiceSingleSignOnLabel" => "ورود به AutoDS",
+        // Owner order 2026-12-08: NO customer single sign-on. The panel is
+        // iframe-only inside the WHMCS client area — the customer must
+        // never see the panel address, so WHMCS must not render the
+        // "login to AutoDS" button. (Admin SSO stays: admins may open
+        // the panel directly.)
         "AdminSingleSignOnLabel" => "ورود به AutoDS به‌عنوان ادمین",
     ];
 }
@@ -717,30 +721,21 @@ function autods_traffic_purchase_view(AutodsClient $client, int $serviceId, int 
 }
 
 /**
- * Native WHMCS single sign-on (labels declared in MetaData).
- * Both return ["redirectTo" => $signedPanelUrl] per the WHMCS SSO contract.
+ * Native WHMCS single sign-on (label declared in MetaData).
+ * Returns ["redirectTo" => $signedPanelUrl] per the WHMCS SSO contract.
  *
- * Client SSO: token bound to the service's client (cid) + service (sid).
- * Admin SSO: token with cid = 0 (no client bound — admin session); the
- * backend treats cid 0 as an admin SSO at POST /api/v1/whmcs/sso.
+ * Admin SSO only: token with cid = 0 (no client bound — admin session);
+ * the backend treats cid 0 as an admin SSO at POST /api/v1/whmcs/sso.
+ * There is deliberately NO client ServiceSingleSignOn (owner order
+ * 2026-12-08): the panel is iframe-only inside the client area and
+ * the customer must never see the panel address, so WHMCS must not
+ * render a "login to AutoDS" button for clients. The client iframe
+ * still gets its signed token server-side at page render (ClientArea).
  *
  * Degradation: when no signed URL can be built (panel URL / secret missing),
- * the client is sent to the panel base URL (plain login page) instead of
+ * the admin is sent to the panel base URL (plain login page) instead of
  * failing outright, and the reason is logged.
  */
-function autods_traffic_ServiceSingleSignOn(array $params): array
-{
-    $serviceId = (int)($params["serviceid"] ?? 0);
-    $userId = (int)($params["userid"] ?? 0);
-    $url = AutodsSso::ssoUrlForService($params, $userId, $serviceId);
-    if ($url !== null) {
-        return ["redirectTo" => $url];
-    }
-    logModuleCall("autods_traffic", "ServiceSingleSignOn", ["serviceid" => $serviceId], "panel URL or API secret not configured");
-    $panelUrl = AutodsSso::resolvePanelUrl($params);
-    return ["redirectTo" => $panelUrl ?? "clientarea.php?action=services"];
-}
-
 function autods_traffic_AdminSingleSignOn(array $params): array
 {
     $serviceId = (int)($params["serviceid"] ?? 0);
@@ -764,12 +759,28 @@ function autods_traffic_AdminSingleSignOn(array $params): array
  * with nowhere to type — the admin could only fill them in the addon
  * Services tab. The 10 per-service fields below are now HTML inputs
  * (indices 0–10 are the contract with AdminServicesTabFieldsSave).
+ * Owner order 2026-12-08: Router device and Service interface are
+ * DROPDOWNS from the live panel device list (GET /whmcs/devices via
+ * AutodsPanelLists::devices, cached 1h), never typed freehand — the
+ * same source and the same option values as the addon Services tab
+ * edit form. The saved value is kept as an extra option when it is no
+ * longer in the list, so saving the page never wipes it. Only when
+ * the panel has never returned a device list do the two fields fall
+ * back to text inputs (addon pattern — there is nothing to pick from).
  * The usage/stat rows stay info-only on purpose.
  */
 function autods_traffic_AdminServicesTabFields(array $params): array
 {
     $serviceId = (int)($params["serviceid"] ?? 0);
     $record = AutodsServiceRecords::getByWhmcsServiceId($serviceId);
+    // Live device list for the two dropdowns below (cached copy when
+    // the panel does not answer; [] when it never answered).
+    $panelDevices = [];
+    try {
+        $panelDevices = AutodsPanelLists::devices(autods_traffic_client($params));
+    } catch (\Throwable $ignored) {
+        $panelDevices = AutodsPanelLists::devices(null);
+    }
     $v = static function ($value): string {
         return htmlspecialchars((string)($value ?? ""), ENT_QUOTES, "UTF-8");
     };
@@ -790,11 +801,79 @@ function autods_traffic_AdminServicesTabFields(array $params): array
         }
         return $html . '</select>';
     };
+    // Router dropdown: option VALUES are device names — that is what
+    // the backend provision endpoint stores in router_device (the
+    // router is identified by NAME). Labels add mgmt_ip for clarity.
+    $deviceSelect = static function (int $index, $value, array $devices) use ($v): string {
+        $html = '<select name="modulefields[' . $index . ']" style="width:100%">';
+        $html .= '<option value="">—</option>';
+        $names = [];
+        foreach ($devices as $device) {
+            $name = (string)($device["name"] ?? "");
+            if ($name === "") {
+                continue;
+            }
+            $names[] = $name;
+            $label = $name;
+            $mgmtIp = (string)($device["mgmt_ip"] ?? "");
+            if ($mgmtIp !== "") {
+                $label .= " (" . $mgmtIp . ")";
+            }
+            $selected = ((string)$value === $name) ? ' selected' : '';
+            $html .= '<option value="' . $v($name) . '"' . $selected . '>'
+                . $v($label) . '</option>';
+        }
+        if ((string)$value !== "" && !in_array((string)$value, $names, true)) {
+            $html .= '<option value="' . $v($value) . '" selected>'
+                . $v($value) . ' (ذخیره‌شده)</option>';
+        }
+        return $html . '</select>';
+    };
+    // Interface dropdown: one optgroup per device, options are the
+    // device's recorded interfaces (ifname, ifIndex shown). Same
+    // saved-value fallback as the router dropdown.
+    $interfaceSelect = static function (int $index, $value, array $devices) use ($v): string {
+        $html = '<select name="modulefields[' . $index . ']" style="width:100%">';
+        $html .= '<option value="">—</option>';
+        $ifnames = [];
+        foreach ($devices as $device) {
+            $dname = (string)($device["name"] ?? "");
+            $ifaces = $device["interfaces"] ?? [];
+            if (!is_array($ifaces) || $ifaces === []) {
+                continue;
+            }
+            $html .= '<optgroup label="' . $v($dname) . '">';
+            foreach ($ifaces as $iface) {
+                $ifname = (string)($iface["ifname"] ?? "");
+                if ($ifname === "") {
+                    continue;
+                }
+                $ifnames[] = $ifname;
+                $label = $ifname;
+                if (isset($iface["ifindex"])) {
+                    $label .= " (ifIndex " . (int)$iface["ifindex"] . ")";
+                }
+                $selected = ((string)$value === $ifname) ? ' selected' : '';
+                $html .= '<option value="' . $v($ifname) . '"' . $selected . '>'
+                    . $v($label) . '</option>';
+            }
+            $html .= '</optgroup>';
+        }
+        if ((string)$value !== "" && !in_array((string)$value, $ifnames, true)) {
+            $html .= '<option value="' . $v($value) . '" selected>'
+                . $v($value) . ' (ذخیره‌شده)</option>';
+        }
+        return $html . '</select>';
+    };
     $fields = [
         "AutoDS service ID" => $record ? $record->autods_service_id : "-",
         // Editable per-service fields (modulefields[0]–[10]).
-        "Service interface" => $text(0, $record ? $record->interface_name : "", "مثلاً GigabitEthernet0/0/1"),
-        "Router device" => $text(1, $record ? $record->router_device : "", "مثلاً Cisco 7606"),
+        "Service interface" => $panelDevices !== []
+            ? $interfaceSelect(0, $record ? $record->interface_name : "", $panelDevices)
+            : $text(0, $record ? $record->interface_name : "", "مثلاً GigabitEthernet0/0/1"),
+        "Router device" => $panelDevices !== []
+            ? $deviceSelect(1, $record ? $record->router_device : "", $panelDevices)
+            : $text(1, $record ? $record->router_device : "", "مثلاً Cisco 7606"),
         // Shape was one combined display string ("12 Mbps (input)") — it is
         // two inputs now: bandwidth + type, matching the save handler.
         "Shaped bandwidth (Mbps)" => $number(2, ($record && $record->shaped_bandwidth_mbps !== null)
